@@ -1,4 +1,6 @@
 {{define "content"}}
+<div class="session-grid">
+<div class="session-center">
 <div class="session-head">
   <h1 class="session-title">{{.SessionTitle}}</h1>
   <div id="git-status"
@@ -6,6 +8,7 @@
        hx-trigger="load, every 15s, refresh"
        hx-swap="innerHTML"></div>
   <div class="session-head-actions">
+    <button id="rail-toggle" class="btn btn-ghost rail-toggle" type="button" aria-label="显示/隐藏文件面板" title="显示/隐藏右侧文件面板">▦ 文件栏</button>
     <a class="btn btn-ghost file-action" href="/workspaces/{{.WorkspaceID}}/sessions/{{.SessionID}}/files">文件</a>
     <div id="run-controls"
          hx-get="/workspaces/{{.WorkspaceID}}/sessions/{{.SessionID}}/run-controls"
@@ -22,6 +25,18 @@
 <div id="composer"
      hx-get="/workspaces/{{.WorkspaceID}}/sessions/{{.SessionID}}/composer"
      hx-trigger="load" hx-swap="outerHTML">输入区加载中…</div>
+</div>
+<aside class="files-rail" id="files-rail" aria-label="tracked files 面板">
+  <div class="rail-head">
+    <span class="rail-title">文件</span>
+    <button id="rail-refresh" class="btn btn-ghost" type="button" aria-label="刷新文件列表" title="刷新文件列表">刷新</button>
+    <button id="rail-hide" class="btn btn-ghost" type="button" aria-label="收起文件面板" title="收起文件面板">»</button>
+  </div>
+  <div class="rail-body" id="rail-body">
+    <p class="rail-note">加载中…</p>
+  </div>
+</aside>
+</div>
 <script>
   const WS_ID = {{.WorkspaceID}};
   const SID = {{.SessionID}};
@@ -65,6 +80,41 @@
     }
   };
   // EventSource 断线由浏览器自动重连,无需处理(连接横幅由 T13 负责)。
+
+  // 右侧文件栏(desktop 三栏布局):只读查看 tracked files,完全不参与
+  // SSE 刷新——折叠状态/已展开的文件内容不会因新消息被重置。列表仅
+  // 在首帧与手动「刷新」时拉取(HX-Request 头返回纯 content 片段,
+  // 复用现有 /files 路由,未新增任何后端路由)。
+  (function () {
+    var body = document.getElementById("rail-body");
+    var rail = document.getElementById("files-rail");
+    if (!body || !rail || body.dataset.railBound) return;
+    body.dataset.railBound = "1";
+    var filesUrl = "/workspaces/" + WS_ID + "/sessions/" + SID + "/files";
+    function loadList() {
+      htmx.ajax("GET", filesUrl, { target: body, swap: "innerHTML", headers: { "HX-Request": "true" } });
+    }
+    if (!document.documentElement.classList.contains("rail-hidden")) {
+      loadList();
+      body.dataset.loaded = "1";
+    }
+    var refresh = document.getElementById("rail-refresh");
+    if (refresh) refresh.addEventListener("click", loadList);
+    var hide = document.getElementById("rail-hide");
+    if (hide) hide.addEventListener("click", function () {
+      document.documentElement.classList.add("rail-hidden");
+      try { localStorage.setItem("crush-rail-hidden", "1"); } catch (e) {}
+    });
+    var toggle = document.getElementById("rail-toggle");
+    if (toggle) toggle.addEventListener("click", function () {
+      var on = document.documentElement.classList.toggle("rail-hidden");
+      try { localStorage.setItem("crush-rail-hidden", on ? "1" : "0"); } catch (e) {}
+      if (!on && !body.dataset.loaded) {
+        loadList();
+        body.dataset.loaded = "1";
+      }
+    });
+  })();
 
   // 自动滚动 + 新消息浮标:消息区每次 htmx 替换后,若用户已上滚(距底
   // ≥80px)则显示「↓ 新消息」浮标;距底 <80px 则隐藏浮标并滚底(保留

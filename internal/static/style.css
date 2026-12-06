@@ -2474,3 +2474,212 @@ form.composer:focus-within {
     min-width: 0;
   }
 }
+
+/* ---- 桌面三栏布局(desktop-layout 分支)----
+   左栏:现有 sidebar(可折叠,localStorage 持久化 crush-side-collapsed);
+   中栏:会话头 + 消息流 + 输入区(全部 SSE 刷新目标仍在这一栏内);
+   右栏:tracked files 只读面板(不参与 SSE 刷新,折叠/内容状态不被
+   新消息重置;localStorage 持久化 crush-rail-hidden)。
+   ≤1100px 自动回落为原有两栏(文件面板隐藏,走「文件」页入口)。 */
+
+@media (min-width: 1101px) {
+  /* 会话页放开 main 的窄栏限宽,三栏铺满 */
+  .main:has(> .session-grid) {
+    max-width: none;
+    padding: 24px 24px 40px;
+  }
+
+  .session-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--rail-w, 320px);
+    gap: 20px;
+    align-items: start;
+  }
+
+  /* 文件栏隐藏时中栏独占一行 */
+  html.rail-hidden .session-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  html.rail-hidden .files-rail {
+    display: none;
+  }
+
+  .session-center {
+    min-width: 0;
+    width: 100%;
+    max-width: 800px;
+    margin: 0 auto;
+  }
+
+  /* 右栏:tracked files 只读面板 */
+  .files-rail {
+    position: sticky;
+    top: 16px;
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 56px);
+    height: calc(100dvh - 56px);
+    overflow: hidden;
+    background: var(--side);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-m);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .rail-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    background: var(--tint);
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .rail-title {
+    flex: 1;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--fg) 65%, transparent);
+  }
+
+  .rail-head .btn {
+    padding: 2px 8px;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+
+  .rail-body {
+    flex: 1;
+    overflow: auto;
+    padding: 10px;
+  }
+
+  .rail-note {
+    padding: 12px 4px;
+    font-size: 13px;
+    color: color-mix(in srgb, var(--fg) 55%, transparent);
+  }
+
+  /* 片段里的整页头部(标题 + 返回按钮)在面板里不展示 */
+  .files-rail .page-head {
+    display: none;
+  }
+
+  /* 列表行紧凑化:面板宽度有限 */
+  .files-rail .file-list {
+    margin: 0;
+  }
+
+  .files-rail .file-list a {
+    padding: 7px 8px;
+  }
+
+  .files-rail .file-name {
+    font-size: 13px;
+  }
+
+  .files-rail .file-path {
+    font-size: 11px;
+  }
+
+  /* 文件内容:面板下半区,mono 小字号 */
+  .files-rail #file-content {
+    margin-top: 10px;
+    padding: 0 2px 8px;
+    font-size: 12px;
+  }
+
+  .files-rail .file-title {
+    font-size: 12.5px;
+  }
+
+  /* 顶栏「文件栏」开关:仅桌面三栏时出现 */
+  .rail-toggle {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 1100px) {
+  /* 窄屏回落:文件面板与「文件栏」开关都隐藏,走原「文件」页 */
+  .files-rail,
+  .rail-toggle {
+    display: none;
+  }
+}
+
+/* ---- 桌面侧栏折叠(左栏)----
+   ≥861px 生效;≤860px 仍走移动端抽屉(mobilebar/backdrop 逻辑不变)。 */
+
+.side-collapse {
+  position: absolute;
+  top: 4px;
+  right: 2px;
+  z-index: 2;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  font-size: 13px;
+  line-height: 1;
+  color: color-mix(in srgb, var(--fg) 60%, transparent);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.side-collapse:hover {
+  color: var(--fg);
+  background: var(--tint-strong);
+  border-color: var(--hairline);
+}
+
+.side-expand {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 70;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  font-size: 14px;
+  color: var(--fg);
+  background: var(--side);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-s);
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+}
+
+.side-expand:hover {
+  background: var(--tint-strong);
+}
+
+@media (min-width: 861px) {
+  .side-collapse {
+    display: inline-flex;
+  }
+
+  html.side-collapsed .sidebar {
+    display: none;
+  }
+
+  html.side-collapsed .side-expand {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 860px) {
+  .side-collapse,
+  .side-expand {
+    display: none !important;
+  }
+}

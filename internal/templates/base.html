@@ -25,6 +25,13 @@
   apply(saved || 'white-light');
   window.applyTheme = apply;
 })();
+// 桌面折叠状态:首帧渲染前应用,避免闪烁。仅桌面(≥861px)生效,CSS 媒体查询控制。
+(function () {
+  try {
+    if (localStorage.getItem('crush-side-collapsed') === '1') document.documentElement.classList.add('side-collapsed');
+    if (localStorage.getItem('crush-rail-hidden') === '1') document.documentElement.classList.add('rail-hidden');
+  } catch (e) {}
+})();
 </script>
 <script src="/static/htmx.min.js"></script>
 <script>htmx.config.defaultSwapStyle='innerHTML'</script>
@@ -32,8 +39,9 @@
 <body>
 {{/* 全局 logo 渐变定义(stop 颜色走 CSS 变量,跟随主题);页面内 logo SVG 以 url(#crush-logo-grad) 引用 */}}
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><linearGradient id="crush-logo-grad" x1="0" y1="0" x2="1" y2="0"><stop class="logo-stop-from" offset="0"/><stop class="logo-stop-to" offset="1"/></linearGradient></defs></svg>
-<a class="skip-link" href="#main-content">跳到主内容</a>
-<div class="app">
+  <a class="skip-link" href="#main-content">跳到主内容</a>
+  <button class="side-expand" id="side-expand" type="button" aria-label="展开侧栏" aria-controls="sidebar">»</button>
+  <div class="app">
   <div class="backdrop" id="backdrop" aria-hidden="true"></div>
   <aside class="sidebar" id="sidebar" aria-label="工作区导航">{{template "sidebar" .}}</aside>
   <div class="content">
@@ -118,6 +126,28 @@ function showToast(evt) {
   if (!sel) return;
   sel.value = document.documentElement.getAttribute('data-theme') || 'white-light';
   sel.addEventListener('change', function () { window.applyTheme(sel.value); });
+})();
+// 桌面侧栏折叠:与主题/文件栏一样走 localStorage 持久化(键:
+// crush-side-collapsed)。首帧前已在 <head> 应用 class,这里只绑开关;
+// dataset 守卫保证幂等,仅桌面 CSS 生效,移动端抽屉逻辑不受影响。
+(function () {
+  var KEY = 'crush-side-collapsed';
+  var collapse = document.getElementById('side-collapse');
+  var expand = document.getElementById('side-expand');
+  if (collapse && !collapse.dataset.bound) {
+    collapse.dataset.bound = '1';
+    collapse.addEventListener('click', function () {
+      document.documentElement.classList.add('side-collapsed');
+      try { localStorage.setItem(KEY, '1'); } catch (e) {}
+    });
+  }
+  if (expand && !expand.dataset.bound) {
+    expand.dataset.bound = '1';
+    expand.addEventListener('click', function () {
+      document.documentElement.classList.remove('side-collapsed');
+      try { localStorage.setItem(KEY, '0'); } catch (e) {}
+    });
+  }
 })();
 </script>
 </body>

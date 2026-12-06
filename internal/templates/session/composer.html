@@ -1,0 +1,321 @@
+{{define "composer"}}<div id="composer"
+     hx-get="/workspaces/{{.WorkspaceID}}/sessions/{{.SessionID}}/composer"
+     hx-trigger="every 30s" hx-swap="outerHTML">
+  {{if .Error}}<div class="error-card">{{.Error}}</div>{{end}}
+  {{if .Status}}<div class="composer-status">{{.Status}}</div>{{end}}
+  <div class="composer-settings">
+    <div class="cs-right">
+      {{if .RingOK}}
+      <canvas id="ctx-ring" class="ctx-ring" width="44" height="44"
+              data-used="{{.Ring.Used}}" data-window="{{.Ring.Window}}" data-buffer="{{.Ring.Buffer}}"
+              role="img" aria-label="{{.Ring.Tooltip}}" title="{{.Ring.Tooltip}}"></canvas>
+      {{end}}
+      <label class="cs-model" title="大模型(L),对后续 run 生效">
+        <span class="cs-name">L</span>
+        <span class="cs-selectbox">
+          <button type="button" class="cs-btn" aria-haspopup="listbox" aria-expanded="false"{{if not .ProvidersOK}} disabled{{end}}><span class="cs-btn-label">{{if .LargeName}}{{.LargeName}}{{else}}选择模型{{end}}</span><svg class="cs-caret" viewBox="0 0 8 5" aria-hidden="true"><path d="M1 1l3 3 3-3" stroke="currentColor" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+          <select id="large-model-select" class="cs-select" data-kind="large" data-ws="{{.WorkspaceID}}"{{if not .ProvidersOK}} disabled{{end}} aria-hidden="true" tabindex="-1">
+            {{range .LargeGroups}}<optgroup label="{{.ProviderName}}">{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}} data-model="{{.Model}}">{{.Label}}</option>{{end}}</optgroup>{{end}}
+          </select>
+          <span class="cs-pop" role="listbox" hidden>{{range .LargeGroups}}<span class="cs-pop-group">{{.ProviderName}}</span>{{range .Options}}<button type="button" class="cs-opt{{if .Selected}} is-sel{{end}}" role="option" aria-selected="{{if .Selected}}true{{else}}false{{end}}" data-value="{{.Value}}"><span class="cs-opt-name">{{.Model}}</span><span class="cs-opt-check">{{if .Selected}}✓{{end}}</span></button>{{end}}{{end}}</span>
+        </span>
+      </label>
+      <label class="cs-model" title="小模型(S,task),对后续 run 生效">
+        <span class="cs-name">S</span>
+        <span class="cs-selectbox">
+          <button type="button" class="cs-btn" aria-haspopup="listbox" aria-expanded="false"{{if not .ProvidersOK}} disabled{{end}}><span class="cs-btn-label">{{if .SmallName}}{{.SmallName}}{{else}}选择模型{{end}}</span><svg class="cs-caret" viewBox="0 0 8 5" aria-hidden="true"><path d="M1 1l3 3 3-3" stroke="currentColor" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+          <select id="small-model-select" class="cs-select" data-kind="small" data-ws="{{.WorkspaceID}}"{{if not .ProvidersOK}} disabled{{end}} aria-hidden="true" tabindex="-1">
+            {{range .SmallGroups}}<optgroup label="{{.ProviderName}}">{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}} data-model="{{.Model}}">{{.Label}}</option>{{end}}</optgroup>{{end}}
+          </select>
+          <span class="cs-pop" role="listbox" hidden>{{range .SmallGroups}}<span class="cs-pop-group">{{.ProviderName}}</span>{{range .Options}}<button type="button" class="cs-opt{{if .Selected}} is-sel{{end}}" role="option" aria-selected="{{if .Selected}}true{{else}}false{{end}}" data-value="{{.Value}}"><span class="cs-opt-name">{{.Model}}</span><span class="cs-opt-check">{{if .Selected}}✓{{end}}</span></button>{{end}}{{end}}</span>
+        </span>
+      </label>
+    </div>
+  </div>
+  <form class="composer" enctype="multipart/form-data" hx-post="/workspaces/{{.WorkspaceID}}/sessions/{{.SessionID}}/message" hx-target="#composer" hx-swap="outerHTML">
+    <textarea id="composer-prompt" name="prompt" rows="2" placeholder="给 Crush 发送消息…" enterkeyhint="send" autocomplete="off">{{.Prompt}}</textarea>
+    <div id="attach-list" class="attach-list" hidden></div>
+    <div class="composer-bar">
+      <label class="attach-btn" title="附加文件(≤5MB,可多选)">
+        <input id="attach-input" type="file" name="attachments" multiple hidden>
+        📎
+      </label>
+      {{if .PermOK}}{{template "perm-toggle" .}}{{end}}
+      <span class="composer-hint">Enter 发送 · Shift+Enter 换行</span>
+      <button class="btn btn-primary send-btn" type="submit" hx-disabled-elt="this" aria-label="发送" title="发送">↑</button>
+    </div>
+  </form>
+  <script>
+  // T15 设置区交互:输入自适应(原逻辑)、context 圆环绘制、模型切换
+  // fetch、小模型 localStorage、轮询时草稿保留。片段被 outerHTML 替换后
+  // 整个 script 重新执行;跨替换的监听用 window 守卫只注册一次。
+  (function () {
+    var ta = document.getElementById("composer-prompt");
+    if (ta) {
+      function autosize() {
+        ta.style.height = "auto";
+        ta.style.height = Math.min(ta.scrollHeight, 200) + "px";
+      }
+      ta.addEventListener("input", autosize);
+      ta.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          ta.form.requestSubmit();
+        }
+      });
+      autosize();
+    }
+
+    function composerToast(msg) {
+      var slot = document.getElementById("toast-slot");
+      if (!slot) return;
+      var el = document.createElement("div");
+      el.className = "toast";
+      el.textContent = msg;
+      slot.appendChild(el);
+      setTimeout(function () { el.remove(); }, 5000);
+    }
+
+    // context 圆环:灰底整环 + buffer 段(虚线)+ 用量 arc(进入 buffer 变红)。
+    // 口径 = 累计 prompt+completion tokens ÷ context_window。
+    (function drawRing() {
+      var canvas = document.getElementById("ctx-ring");
+      if (!canvas) return;
+      var used = parseInt(canvas.dataset.used, 10) || 0;
+      var win = parseInt(canvas.dataset.window, 10) || 0;
+      var buf = parseInt(canvas.dataset.buffer, 10) || 0;
+      if (win <= 0) return;
+      var ctx = canvas.getContext("2d");
+      var css = getComputedStyle(document.documentElement);
+      function v(name) { return (css.getPropertyValue(name) || "").trim(); }
+      var track = v("--faint") || "#bbbbbb";
+      var accent = v("--accent") || "#0000cc";
+      var warn = v("--warn") || "#999900";
+      var danger = v("--danger") || "#990000";
+      var cx = canvas.width / 2, cy = canvas.height / 2, r = cx - 4;
+      var start = -Math.PI / 2;
+      function arc(fracFrom, fracTo, color, dash) {
+        ctx.beginPath();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        ctx.setLineDash(dash || []);
+        ctx.arc(cx, cy, r, start + fracFrom * Math.PI * 2, start + fracTo * Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      arc(0, 1, track);
+      if (buf > 0 && buf < win) arc(Math.max(0, (win - buf) / win), 1, warn, [2, 3]);
+      var frac = Math.min(used / win, 1);
+      if (frac > 0) arc(0, frac, used >= win - buf ? danger : accent);
+    })();
+
+    // 小模型选择:localStorage(每 workspace 一条)兜底覆盖 server 默认值。
+    (function () {
+      var sel = document.getElementById("small-model-select");
+      if (!sel) return;
+      var saved = null;
+      try { saved = localStorage.getItem("crush-small-model-" + sel.dataset.ws); } catch (e) {}
+      if (saved) {
+        for (var i = 0; i < sel.options.length; i++) {
+          if (sel.options[i].value === saved) { sel.value = saved; break; }
+        }
+      }
+    })();
+
+    // 模型切换:onchange 直接 fetch POST,成功 toast + 小模型记 localStorage。
+    ["small-model-select", "large-model-select"].forEach(function (id) {
+      var sel = document.getElementById(id);
+      if (!sel) return;
+      sel.addEventListener("focus", function () { sel.dataset.prev = sel.value; });
+      sel.addEventListener("change", function () {
+        var parts = sel.value.split("|");
+        if (parts.length !== 2 || !parts[0] || !parts[1]) return;
+        var body = new URLSearchParams();
+        body.set("model_type", sel.dataset.kind);
+        body.set("provider", parts[0]);
+        body.set("model", parts[1]);
+        fetch("/workspaces/" + sel.dataset.ws + "/model", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: body.toString()
+        }).then(function (resp) {
+          if (!resp.ok) return resp.text().then(function (t) { throw new Error(t || ("HTTP " + resp.status)); });
+          if (sel.dataset.kind === "small") {
+            try { localStorage.setItem("crush-small-model-" + sel.dataset.ws, sel.value); } catch (e) {}
+          }
+          composerToast("已切换,下轮生效");
+        }).catch(function (err) {
+          composerToast("切换失败:" + (err && err.message ? err.message : "请重试"));
+          if (sel.dataset.prev) sel.value = sel.dataset.prev;
+          csSyncLabel(sel);
+        });
+      });
+    });
+
+    // 自定义下拉:原生 select 视觉隐藏(保留 value/change 语义供上面的
+    // 切换逻辑与测试复用),交互走 cs-btn + cs-pop。csSyncLabel 把按钮
+    // 文案与面板选中态对齐到 select 当前值(切换失败回滚后也要同步);
+    // 开合/点外关闭监听跨 30s 轮询替换用 window 守卫只注册一次。
+    function csSyncLabel(sel) {
+      var box = sel.closest(".cs-selectbox");
+      if (!box) return;
+      var opt = sel.options[sel.selectedIndex];
+      var label = box.querySelector(".cs-btn-label");
+      if (label && opt) label.textContent = opt.getAttribute("data-model") || opt.textContent;
+      var cur = sel.value;
+      box.querySelectorAll(".cs-opt").forEach(function (o) {
+        var on = o.getAttribute("data-value") === cur;
+        o.classList.toggle("is-sel", on);
+        o.setAttribute("aria-selected", on ? "true" : "false");
+        o.querySelector(".cs-opt-check").textContent = on ? "✓" : "";
+      });
+    }
+
+    function csCloseAll() {
+      document.querySelectorAll(".cs-pop").forEach(function (p) { p.hidden = true; });
+      document.querySelectorAll(".cs-btn[aria-expanded]").forEach(function (b) {
+        b.setAttribute("aria-expanded", "false");
+      });
+    }
+
+    (function initSelectboxes() {
+      document.querySelectorAll(".cs-selectbox").forEach(function (box) {
+        var sel = box.querySelector("select.cs-select");
+        var btn = box.querySelector(".cs-btn");
+        var pop = box.querySelector(".cs-pop");
+        if (!sel || !btn || !pop) return;
+        csSyncLabel(sel);
+        btn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          var willOpen = pop.hidden;
+          csCloseAll();
+          pop.hidden = !willOpen;
+          btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+        });
+        pop.querySelectorAll(".cs-opt").forEach(function (opt) {
+          opt.addEventListener("click", function (e) {
+            e.stopPropagation();
+            csCloseAll();
+            var value = opt.getAttribute("data-value");
+            if (value === sel.value) return;
+            sel.dataset.prev = sel.value;
+            sel.value = value;
+            sel.dispatchEvent(new Event("change"));
+            csSyncLabel(sel);
+          });
+        });
+      });
+    })();
+
+    if (!window.__csPopGuard) {
+      window.__csPopGuard = true;
+      document.addEventListener("click", csCloseAll);
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape") csCloseAll();
+      });
+    }
+
+    // 附件选择:chip 列表展示文件名与大小,✕ 从 input.files 中移除
+    // (FileList 只读,用 DataTransfer 重建);发送后表单被替换,input 重置。
+    var attachInput = document.getElementById("attach-input");
+    var attachList = document.getElementById("attach-list");
+    if (attachInput && attachList) {
+      var MAX_ATTACH = 5 * 1024 * 1024;
+      function fmtSize(n) {
+        if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB";
+        if (n >= 1024) return Math.round(n / 1024) + " KB";
+        return n + " B";
+      }
+      function renderAttachments() {
+        attachList.textContent = "";
+        for (var i = 0; i < attachInput.files.length; i++) {
+          var f = attachInput.files[i];
+          (function (idx) {
+            var chip = document.createElement("span");
+            chip.className = "attach-chip";
+            var name = document.createElement("span");
+            name.className = "attach-name";
+            name.textContent = f.name;
+            name.title = f.name;
+            var size = document.createElement("span");
+            size.className = "attach-size";
+            size.textContent = fmtSize(f.size);
+            var x = document.createElement("button");
+            x.type = "button";
+            x.className = "attach-x";
+            x.textContent = "✕";
+            x.title = "移除 " + f.name;
+            x.setAttribute("aria-label", "移除 " + f.name);
+            x.addEventListener("click", function () {
+              var dt = new DataTransfer();
+              for (var j = 0; j < attachInput.files.length; j++) {
+                if (j !== idx) dt.items.add(attachInput.files[j]);
+              }
+              attachInput.files = dt.files;
+              renderAttachments();
+            });
+            chip.appendChild(name);
+            chip.appendChild(size);
+            chip.appendChild(x);
+            attachList.appendChild(chip);
+          })(i);
+        }
+        attachList.hidden = attachInput.files.length === 0;
+      }
+      attachInput.addEventListener("change", function () {
+        var oversized = [];
+        for (var i = 0; i < attachInput.files.length; i++) {
+          if (attachInput.files[i].size > MAX_ATTACH) oversized.push(attachInput.files[i].name);
+        }
+        if (oversized.length) {
+          composerToast("附件超过 5MB 上限:" + oversized.join("、"));
+          var dt = new DataTransfer();
+          for (var j = 0; j < attachInput.files.length; j++) {
+            if (attachInput.files[j].size <= MAX_ATTACH) dt.items.add(attachInput.files[j]);
+          }
+          attachInput.files = dt.files;
+        }
+        renderAttachments();
+      });
+    }
+
+    // 跨替换守卫:30s 轮询(GET)替换 #composer 前保留 textarea 草稿,
+    // 发消息(POST)替换后清空;权限按钮替换成功后 toast 提示。
+    if (!window.__composerSwapGuard) {
+      window.__composerSwapGuard = true;
+      document.addEventListener("htmx:beforeSwap", function (e) {
+        var el = e.detail && e.detail.target;
+        if (!el || el.id !== "composer") return;
+        var cfg = (e.detail && e.detail.requestConfig) || {};
+        var verb = String(cfg.verb || "").toLowerCase();
+        var draft = document.getElementById("composer-prompt");
+        window.__composerDraft = (verb === "get" && draft && draft.value) ? draft.value : "";
+      });
+      document.addEventListener("htmx:afterSwap", function (e) {
+        var el = e.detail && e.detail.target;
+        if (!el) return;
+        if (el.id === "composer" && window.__composerDraft) {
+          var draft = document.getElementById("composer-prompt");
+          if (draft) {
+            draft.value = window.__composerDraft;
+            draft.style.height = "auto";
+            draft.style.height = Math.min(draft.scrollHeight, 200) + "px";
+          }
+          window.__composerDraft = "";
+        }
+        if (el.id === "perm-toggle") composerToast("已切换,即时生效");
+      });
+    }
+  })();
+  </script>
+</div>{{end}}
+
+{{define "perm-toggle"}}<button type="button" id="perm-toggle"
+        class="perm-toggle {{if .Skip}}perm-auto{{else}}perm-ask{{end}}"
+        data-skip="{{if .Skip}}1{{else}}0{{end}}"
+        hx-post="/workspaces/{{.WorkspaceID}}/permission-mode"
+        hx-vals='js:{skip: (document.getElementById("perm-toggle").dataset.skip === "1" ? "0" : "1")}'
+        hx-target="this" hx-swap="outerHTML"
+        title="{{if .Skip}}当前自主模式,点击切换为询问模式{{else}}当前询问模式,点击切换为自主模式{{end}}"
+        aria-label="切换权限模式">{{if .Skip}}⚡ 自主模式{{else}}🛡 询问模式{{end}}</button>{{end}}

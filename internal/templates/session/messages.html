@@ -1,0 +1,150 @@
+{{define "content"}}
+<div class="session-head">
+  <h1 class="session-title">{{.SessionTitle}}</h1>
+  <div id="git-status"
+       hx-get="/workspaces/{{.WorkspaceID}}/git-status"
+       hx-trigger="load, every 15s, refresh"
+       hx-swap="innerHTML"></div>
+  <div class="session-head-actions">
+    <a class="btn btn-ghost file-action" href="/workspaces/{{.WorkspaceID}}/sessions/{{.SessionID}}/files">文件</a>
+    <div id="run-controls"
+         hx-get="/workspaces/{{.WorkspaceID}}/sessions/{{.SessionID}}/run-controls"
+         hx-trigger="load" hx-swap="outerHTML">
+      {{if .Busy}}<span class="badge badge-busy">运行中</span>{{else}}<span class="badge">空闲</span>{{end}}
+    </div>
+  </div>
+</div>
+<div id="messages" class="messages">{{template "msglist" .}}</div>
+<button id="jump-latest" class="new-msg-float" type="button" hidden>↓ 新消息</button>
+<div id="approval-slot"{{if not .PendingCards}} hidden{{end}}>
+{{range .PendingCards}}<div class="pending-wrap">{{template "approvalcard" .}}</div>{{end}}
+</div>
+<div id="composer"
+     hx-get="/workspaces/{{.WorkspaceID}}/sessions/{{.SessionID}}/composer"
+     hx-trigger="load" hx-swap="outerHTML">输入区加载中…</div>
+<script>
+  const WS_ID = {{.WorkspaceID}};
+  const SID = {{.SessionID}};
+
+  // SSE 实时刷新:message/run_complete/session 事件去抖 300ms 后整段
+  // 重拉消息区与运行控制区(全量刷新,无增量追加/去重)。
+  let refreshTimer = null;
+  function scheduleRefresh() {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(function () {
+      htmx.ajax("GET", "/workspaces/" + WS_ID + "/sessions/" + SID + "/messages", "#messages");
+      htmx.ajax("GET", "/workspaces/" + WS_ID + "/sessions/" + SID + "/run-controls", "#run-controls");
+    }, 300);
+  }
+
+  // 审批/问题事件:取内层 payload.payload(事件内层信封的 payload 字段),
+  // POST 到 approval-card 路由渲染卡片填入 #approval-slot 并显示。
+  function handleApprovalEvent(env) {
+    const inner = env.payload && env.payload.payload;
+    const slot = document.getElementById("approval-slot");
+    if (!inner || !slot) return;
+    htmx.ajax("POST", "/workspaces/" + WS_ID + "/sessions/" + SID + "/approval-card", {
+      target: "#approval-slot",
+      values: { payload: JSON.stringify(inner) }
+    });
+    slot.hidden = false;
+  }
+
+  const es = new EventSource("/workspaces/" + WS_ID + "/events/stream");
+  es.onmessage = function (e) {
+    let env;
+    try {
+      env = JSON.parse(e.data);
+    } catch (err) {
+      return;
+    }
+    if (env.type === "message" || env.type === "run_complete" || env.type === "session") {
+      scheduleRefresh();
+    } else if (env.type === "permission_request" || env.type === "question_batch_request") {
+      handleApprovalEvent(env);
+    }
+  };
+  // EventSource 断线由浏览器自动重连,无需处理(连接横幅由 T13 负责)。
+
+  // 自动滚动 + 新消息浮标:消息区每次 htmx 替换后,若用户已上滚(距底
+  // ≥80px)则显示「↓ 新消息」浮标;距底 <80px 则隐藏浮标并滚底(保留
+  // 原有滚底逻辑)。
+  document.body.addEventListener("htmx:afterSwap", function (e) {
+    const el = e.detail.target;
+    if (!el || el.id !== "messages") return;
+    const scroller = el.scrollHeight > el.clientHeight ? el : (document.scrollingElement || document.documentElement);
+    const jump = document.getElementById("jump-latest");
+    if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80) {
+      scroller.scrollTop = scroller.scrollHeight;
+      if (jump) jump.hidden = true;
+    } else if (jump) {
+      jump.hidden = false;
+    }
+  });
+
+  // 浮标点击:滚到底并隐藏。按钮在 #messages 外层,不被消息片段替换;
+  // 脚本只随整页加载执行,dataset 守卫保证幂等。
+  (function () {
+    const jump = document.getElementById("jump-latest");
+    if (!jump || jump.dataset.jumpBound) return;
+    jump.dataset.jumpBound = "1";
+    jump.addEventListener("click", function () {
+      const el = document.getElementById("messages");
+      const scroller = el && el.scrollHeight > el.clientHeight ? el : (document.scrollingElement || document.documentElement);
+      scroller.scrollTop = scroller.scrollHeight;
+      jump.hidden = true;
+    });
+  })();
+
+  // git chip 可见性恢复刷新:切回标签页时立即重拉一次最新分支。
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") {
+      const chip = document.getElementById("git-status");
+      if (chip) htmx.trigger(chip, "refresh");
+    }
+  });
+</script>
+{{end}}
+
+{{define "gitstatus"}}
+{{if .Branch}}
+<span class="git-chip" title="{{.Root}}">⎇ {{.Branch}}{{if .ShowRoot}} <span class="git-root">⌂ {{.Root}}</span>{{end}}</span>
+{{end}}
+{{end}}
+
+{{define "msglist"}}
+{{if .Error}}
+<div class="error-card">
+  <p>{{.Error}}</p>
+  <button class="btn btn-primary" type="button"
+          hx-get="/workspaces/{{.WorkspaceID}}/sessions/{{.SessionID}}/messages"
+          hx-target="#messages" hx-swap="innerHTML">重试</button>
+</div>
+{{end}}
+{{if .Turns}}
+{{range .Turns}}
+<div class="turn" id="turn-{{.UserID}}">
+  <div class="msg msg-user" id="msg-{{.UserID}}">{{.UserHTML}}</div>
+  {{if .Folded}}
+  <details class="turn-fold"{{if .Streaming}} open{{end}}>
+    <summary>
+      <span class="tf-sum">{{if .Streaming}}工作中…{{else}}{{if .FoldedSum}}{{.FoldedSum}}{{else}}工作过程{{end}}{{end}}</span>
+      <span class="tf-car">▸</span>
+    </summary>
+    <div class="tf-body">
+      {{range .Folded}}<div class="block block-{{.Kind}}">{{.HTML}}</div>{{end}}
+    </div>
+  </details>
+  {{end}}
+  {{range .Visible}}<div class="block block-{{.Kind}}">{{.HTML}}</div>{{end}}
+</div>
+{{end}}
+{{if .Busy}}<div class="activity-notice" role="status">工作中…</div>{{end}}
+{{else}}
+{{if not .Error}}<div class="empty empty-chat">
+  <svg class="empty-logo" viewBox="0 0 290 50" shape-rendering="crispEdges" aria-hidden="true"><path fill="url(#crush-logo-grad)" d="M0 10h10v10h-10zM10 0h10v10h-10zM20 0h10v10h-10zM30 0h10v10h-10zM40 0h10v10h-10zM60 0h10v10h-10zM60 10h10v10h-10zM70 0h10v10h-10zM80 0h10v10h-10zM90 0h10v10h-10zM100 10h10v10h-10zM120 0h10v10h-10zM120 10h10v10h-10zM160 0h10v10h-10zM160 10h10v10h-10zM180 10h10v10h-10zM190 0h10v10h-10zM200 0h10v10h-10zM210 0h10v10h-10zM220 0h10v10h-10zM240 0h10v10h-10zM240 10h10v10h-10zM280 0h10v10h-10zM280 10h10v10h-10zM0 20h10v10h-10zM0 30h10v10h-10zM60 20h10v10h-10zM60 30h10v10h-10zM70 20h10v10h-10zM80 20h10v10h-10zM90 20h10v10h-10zM100 30h10v10h-10zM120 20h10v10h-10zM120 30h10v10h-10zM160 20h10v10h-10zM160 30h10v10h-10zM180 20h10v10h-10zM190 20h10v10h-10zM200 20h10v10h-10zM210 20h10v10h-10zM220 20h10v10h-10zM220 30h10v10h-10zM240 20h10v10h-10zM240 30h10v10h-10zM250 20h10v10h-10zM260 20h10v10h-10zM270 20h10v10h-10zM280 20h10v10h-10zM280 30h10v10h-10zM10 40h10v10h-10zM20 40h10v10h-10zM30 40h10v10h-10zM40 40h10v10h-10zM60 40h10v10h-10zM100 40h10v10h-10zM130 40h10v10h-10zM140 40h10v10h-10zM150 40h10v10h-10zM180 40h10v10h-10zM190 40h10v10h-10zM200 40h10v10h-10zM210 40h10v10h-10zM240 40h10v10h-10zM280 40h10v10h-10z"/></svg>
+  <p class="empty-title">还没有消息。在下方输入开始对话</p>
+  <p class="empty-sub">Enter 发送 · Shift+Enter 换行 · 📎 可附加文件</p>
+</div>{{end}}
+{{end}}
+{{end}}

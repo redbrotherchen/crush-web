@@ -1,0 +1,127 @@
+{{define "base"}}<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light">
+<title>{{.Title}} · Crush</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/themes.css">
+<script>
+// 主题系统:localStorage 记忆选择,首帧渲染前应用避免闪烁;
+// 同步 <meta name="color-scheme"> 让滚动条/表单控件跟随主题明暗。
+(function () {
+  var SCHEME = { "white-light": "light", "solarized-light": "light" };
+  function apply(key) {
+    document.documentElement.setAttribute('data-theme', key);
+    var meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) meta.setAttribute('content', SCHEME[key] || 'dark');
+    try { localStorage.setItem('crush-theme', key); } catch (e) {}
+    var sel = document.getElementById('theme-select');
+    if (sel) sel.value = key;
+  }
+  var saved = null;
+  try { saved = localStorage.getItem('crush-theme'); } catch (e) {}
+  apply(saved || 'white-light');
+  window.applyTheme = apply;
+})();
+</script>
+<script src="/static/htmx.min.js"></script>
+<script>htmx.config.defaultSwapStyle='innerHTML'</script>
+</head>
+<body>
+{{/* 全局 logo 渐变定义(stop 颜色走 CSS 变量,跟随主题);页面内 logo SVG 以 url(#crush-logo-grad) 引用 */}}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><linearGradient id="crush-logo-grad" x1="0" y1="0" x2="1" y2="0"><stop class="logo-stop-from" offset="0"/><stop class="logo-stop-to" offset="1"/></linearGradient></defs></svg>
+<a class="skip-link" href="#main-content">跳到主内容</a>
+<div class="app">
+  <div class="backdrop" id="backdrop" aria-hidden="true"></div>
+  <aside class="sidebar" id="sidebar" aria-label="工作区导航">{{template "sidebar" .}}</aside>
+  <div class="content">
+    <header class="mobilebar">
+      <button class="icon-btn" id="nav-toggle" type="button" aria-label="打开导航" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <span class="mobilebar-title">{{if .WorkspaceName}}{{.WorkspaceName}}{{else}}Crush{{end}}</span>
+    </header>
+    <div id="conn-banner-slot" aria-live="polite"></div>
+    <main class="main" id="main-content">
+{{template "content" .}}
+    </main>
+  </div>
+</div>
+<div id="toast-slot" aria-live="polite"></div>
+<script>
+// 连接横幅:给 #conn-banner-slot 接健康轮询(T13)。页面加载立即检测
+// 一次,之后每 5s;ok → 空片段横幅消失,error → 断线横幅。
+(function () {
+  var slot = document.getElementById('conn-banner-slot');
+  if (!slot) return;
+  slot.setAttribute('hx-get', '/healthz/status');
+  slot.setAttribute('hx-trigger', 'load, every 5s');
+  slot.setAttribute('hx-swap', 'innerHTML');
+  htmx.process(slot);
+})();
+// 全局 toast:监听 htmx 请求错误统一反馈,多条堆叠,5s 自动移除。
+document.addEventListener('htmx:responseError', showToast);
+document.addEventListener('htmx:sendError', showToast);
+function showToast(evt) {
+  var msg = evt.detail && evt.detail.xhr ? evt.detail.xhr.responseText : '';
+  if (msg.length > 120) msg = msg.slice(0, 120) + '…';
+  if (!msg) msg = '操作失败,请重试';
+  var el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  document.getElementById('toast-slot').appendChild(el);
+  setTimeout(function () { el.remove(); }, 5000);
+}
+// 移动端抽屉:按钮打开,点遮罩/导航链接/Escape 收起;同步 ARIA、
+// inert 与页面滚动状态,隐藏时不进入键盘焦点顺序。
+(function () {
+  var sb = document.getElementById('sidebar');
+  var bd = document.getElementById('backdrop');
+  var tg = document.getElementById('nav-toggle');
+  var mobile = window.matchMedia('(max-width: 860px)');
+  function syncInert() { sb.inert = mobile.matches && !sb.classList.contains('open'); }
+  function close(restoreFocus) {
+    sb.classList.remove('open');
+    bd.classList.remove('show');
+    document.body.classList.remove('nav-open');
+    if (tg) tg.setAttribute('aria-expanded', 'false');
+    syncInert();
+    if (restoreFocus && tg) tg.focus();
+  }
+  if (tg) tg.addEventListener('click', function () {
+    sb.inert = false;
+    sb.classList.add('open');
+    bd.classList.add('show');
+    document.body.classList.add('nav-open');
+    tg.setAttribute('aria-expanded', 'true');
+  });
+  if (bd) bd.addEventListener('click', function () { close(true); });
+  sb.addEventListener('click', function (e) { if (e.target.closest('a')) close(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(true); });
+  mobile.addEventListener('change', function () { if (!mobile.matches) close(false); else syncInert(); });
+  syncInert();
+})();
+// 侧边栏过滤:按输入过滤 workspace 与会话行(纯客户端 contains 匹配)。
+(function () {
+  var filter = document.getElementById('side-filter');
+  if (!filter) return;
+  filter.addEventListener('input', function () {
+    var q = filter.value.trim().toLowerCase();
+    document.querySelectorAll('.side-nav .ws').forEach(function (ws) {
+      ws.style.display = (!q || ws.textContent.toLowerCase().indexOf(q) >= 0) ? '' : 'none';
+    });
+  });
+})();
+// 主题选择器:初始值与当前主题同步,切换即应用并持久化。
+(function () {
+  var sel = document.getElementById('theme-select');
+  if (!sel) return;
+  sel.value = document.documentElement.getAttribute('data-theme') || 'white-light';
+  sel.addEventListener('change', function () { window.applyTheme(sel.value); });
+})();
+</script>
+</body>
+</html>
+{{end}}
+
+{{define "content"}}默认空{{end}}

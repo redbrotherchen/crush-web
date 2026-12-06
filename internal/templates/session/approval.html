@@ -1,0 +1,62 @@
+{{define "approvalcard"}}
+{{if .Question}}
+<div class="approval-card">
+  {{if .Question.ConfirmTitle}}<h3 class="approval-title">{{.Question.ConfirmTitle}}</h3>{{end}}
+  {{if .Question.ConfirmDescription}}<p class="approval-desc">{{.Question.ConfirmDescription}}</p>{{end}}
+  <form class="approval-form" hx-post="/workspaces/{{$.WorkspaceID}}/questions/answer" hx-target="closest .approval-card" hx-swap="outerHTML">
+    <input type="hidden" name="batch_request_id" value="{{.Question.ID}}">
+    {{range $i, $q := .Question.Questions}}
+    <fieldset class="approval-question">
+      {{if $q.Label}}<legend>{{$q.Label}}</legend>{{end}}
+      {{if and $q.Question (ne $q.Question $q.Label)}}<p class="approval-desc">{{$q.Question}}</p>{{end}}
+      {{if $q.Description}}<p class="approval-desc">{{$q.Description}}</p>{{end}}
+      <input type="hidden" name="qid.{{$i}}" value="{{$q.ID}}">
+      <input type="hidden" name="qtype.{{$i}}" value="{{$q.Type}}">
+      {{if eq $q.Type "yes_no"}}
+      <label class="approval-option"><input type="radio" name="q.{{$i}}" value="yes" checked>是</label>
+      <label class="approval-option"><input type="radio" name="q.{{$i}}" value="no">否</label>
+      {{else if eq $q.Type "single_choice"}}
+      {{range $c := $q.Choices}}
+      <label class="approval-option"><input type="radio" name="q.{{$i}}" value="{{$c.ID}}">{{$c.Label}}{{if $c.Description}} <span>{{$c.Description}}</span>{{end}}</label>
+      {{end}}
+      {{else if eq $q.Type "multi_choice"}}
+      {{range $c := $q.Choices}}
+      <label class="approval-option"><input type="checkbox" name="q.{{$i}}" value="{{$c.ID}}">{{$c.Label}}{{if $c.Description}} <span>{{$c.Description}}</span>{{end}}</label>
+      {{end}}
+      {{else if eq $q.Type "free_text"}}
+      <input class="approval-text" type="text" name="q.{{$i}}" autocomplete="off">
+      {{end}}
+    </fieldset>
+    {{end}}
+    <div class="approval-actions">
+      <button class="btn btn-primary" type="submit">提交</button>
+    </div>
+  </form>
+  <form class="approval-actions" hx-post="/workspaces/{{$.WorkspaceID}}/questions/cancel" hx-target="closest .approval-card" hx-swap="outerHTML">
+    <input type="hidden" name="batch_request_id" value="{{.Question.ID}}">
+    <button class="btn btn-danger" type="submit">取消</button>
+  </form>
+</div>
+{{else}}
+<div class="approval-card">
+  {{if .Permission.ToolName}}<h3 class="approval-title">{{.Permission.ToolName}}</h3>{{end}}
+  {{if .Permission.Description}}<p class="approval-desc">{{.Permission.Description}}</p>{{end}}
+  {{if .Permission.Path}}<p class="approval-path"><code>{{.Permission.Path}}</code></p>{{end}}
+  {{if .ParamsMasked}}<pre class="approval-params">{{.ParamsMasked}}</pre>{{end}}
+  <form class="approval-form" hx-post="/workspaces/{{$.WorkspaceID}}/permissions/grant" hx-target="closest .approval-card" hx-swap="outerHTML">
+    <input type="hidden" name="id" value="{{.Permission.ID}}">
+    <input type="hidden" name="session_id" value="{{.Permission.SessionID}}">
+    <input type="hidden" name="tool_call_id" value="{{.Permission.ToolCallID}}">
+    <input type="hidden" name="tool_name" value="{{.Permission.ToolName}}">
+    <input type="hidden" name="description" value="{{.Permission.Description}}">
+    <input type="hidden" name="action" value="{{.Permission.Action}}">
+    <input type="hidden" name="path" value="{{.Permission.Path}}">
+    <input type="hidden" name="params_json" value="{{.ParamsJSON}}">
+    <div class="approval-actions">
+      <button class="btn btn-primary" type="submit" name="grant" value="allow">批准</button>
+      <button class="btn btn-danger" type="submit" name="grant" value="deny">拒绝</button>
+    </div>
+  </form>
+</div>
+{{end}}
+{{end}}

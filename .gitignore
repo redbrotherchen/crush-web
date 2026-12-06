@@ -1,0 +1,19 @@
+# 构建产物
+crush-web
+crush-web.exe
+crush-web-smoke.exe*
+
+# 冒烟 / 本地运行残留
+.crush/
+.tmp/
+tmp/
+logs/
+tmp-crush-web-dev.exe
+
+# 内部会话/进度文档(不随开源发布,仅本机)
+docs/STATUS.md
+docs/wiki/99-appendix-legacy-status.md
+
+# 编辑器与系统
+.DS_Store
+Thumbs.db

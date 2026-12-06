@@ -1,0 +1,38 @@
+{{define "content"}}
+<div class="page-head">
+  <h1 class="page-title">文件</h1>
+  <a class="btn btn-ghost" href="/workspaces/{{.WorkspaceID}}/sessions/{{.SessionID}}">← 返回会话</a>
+</div>
+{{if .Error}}
+<div class="error-card">
+  <p>{{.Error}}</p>
+  <button class="btn btn-primary" type="button" hx-get="/workspaces/{{.WorkspaceID}}/sessions/{{.SessionID}}/files" hx-target="main.main" hx-swap="innerHTML">重试</button>
+</div>
+{{else}}
+{{if .Files}}
+<ul class="file-list">
+  {{range .Files}}
+  <li>
+    <a href="/workspaces/{{$.WorkspaceID}}/sessions/{{$.SessionID}}/file?path={{urlquery .Path}}" hx-get="/workspaces/{{$.WorkspaceID}}/sessions/{{$.SessionID}}/file?path={{urlquery .Path}}" hx-target="#file-content">
+      <div class="file-name">{{.Name}}</div>
+      <div class="file-path">{{.Path}}</div>
+    </a>
+  </li>
+  {{end}}
+</ul>
+{{else}}
+<p class="empty">本会话暂无文件记录</p>
+{{end}}
+<div id="file-content">点击左侧文件查看内容</div>
+{{end}}
+{{end}}
+
+{{define "filecontent"}}
+{{if .Name}}<div class="file-title">{{.Name}}</div>{{end}}
+{{if .Notice}}
+<p class="empty">{{.Notice}}</p>
+{{end}}
+{{if .Content}}
+<pre class="file-content">{{.Content}}</pre>
+{{end}}
+{{end}}

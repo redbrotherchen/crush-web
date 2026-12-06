@@ -1,0 +1,33 @@
+{{define "content"}}
+<div class="page-head">
+  <h1 class="page-title">{{if .WorkspaceName}}{{.WorkspaceName}}{{else}}会话{{end}}</h1>
+  <form method="post" action="/workspaces/{{.WorkspaceID}}/sessions">
+    <button class="btn btn-primary" type="submit">＋ 新建会话</button>
+  </form>
+</div>
+{{if .Error}}
+<div class="error-card">
+  <p>{{.Error}}</p>
+  <button class="btn btn-primary" type="button" hx-get="/workspaces/{{.WorkspaceID}}/sessions" hx-target="main.main" hx-swap="innerHTML">重试</button>
+</div>
+{{else}}
+{{if .Sessions}}
+<ul class="list">
+  {{range .Sessions}}
+  <li>
+    <a class="sess-row" href="/workspaces/{{$.WorkspaceID}}/sessions/{{.ID}}">
+      <span class="sess-row-title">{{.Title}}</span>
+      <span class="sess-row-meta">
+        <span class="badge">{{.MessageCount}} 条消息</span>
+        <span class="badge">{{.UpdatedAt}}</span>
+        {{if .IsBusy}}<span class="badge badge-busy">运行中</span>{{end}}
+      </span>
+    </a>
+  </li>
+  {{end}}
+</ul>
+{{else}}
+<p class="empty">暂无会话。</p>
+{{end}}
+{{end}}
+{{end}}

@@ -1,0 +1,147 @@
+{{define "sessmenu"}}<details class="sess-menu"{{if or .RenameMode .DeleteMode}} open{{end}}>
+  <summary class="sess-menu-btn" title="会话菜单" aria-label="会话菜单">⋯</summary>
+  <div class="sess-menu-panel">
+    {{if .Error}}<p class="sess-menu-error">{{.Error}}</p>{{end}}
+    <details class="sess-rename"{{if .RenameMode}} open{{end}}>
+      <summary class="sess-menu-item">重命名</summary>
+      <form class="sess-rename-form" hx-post="/workspaces/{{.WorkspaceID}}/sessions/{{.SessionID}}/rename" hx-target="closest .sess-menu" hx-swap="outerHTML">
+        <input class="sess-rename-input" type="text" name="title" value="{{.Title}}" placeholder="会话标题" autocomplete="off">
+        <div class="sess-rename-actions">
+          <button class="sess-btn sess-btn-primary" type="submit">保存</button>
+          <button class="sess-btn" type="button" onclick="this.closest('details.sess-rename').removeAttribute('open')">取消</button>
+        </div>
+      </form>
+    </details>
+    <details class="sess-del"{{if .DeleteMode}} open{{end}}>
+      <summary class="sess-menu-item sess-menu-del">删除</summary>
+      <form class="sess-del-form" hx-post="/workspaces/{{.WorkspaceID}}/sessions/{{.SessionID}}/delete" hx-target="closest .sess-menu" hx-swap="outerHTML">
+        <button class="sess-btn sess-btn-danger" type="submit">确认删除</button>
+      </form>
+    </details>
+  </div>
+</details>
+<style>
+/* 会话管理菜单(T19):模板私有样式,只引用 themes.css 的 CSS 变量
+   (禁改 style.css/themes.css,见 00-index 二轮 CSS 规则)。 */
+.sess-menu {
+  position: relative;
+  display: block;
+}
+.sess-menu summary {
+  list-style: none;
+}
+.sess-menu summary::-webkit-details-marker {
+  display: none;
+}
+.sess-menu-btn {
+  display: block;
+  padding: 2px 4px;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+}
+.sess-menu-btn:hover {
+  color: var(--fg);
+}
+.sess-menu-panel {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 5;
+  width: 160px;
+  padding: 4px;
+  font-size: 13px;
+  background: var(--elev);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+.sess-menu-item {
+  display: block;
+  padding: 6px 8px;
+  color: var(--fg);
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+.sess-menu-item:hover {
+  background: var(--hover);
+}
+.sess-menu-del {
+  color: var(--danger);
+}
+.sess-menu-error {
+  margin: 0 4px 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--danger);
+}
+.sess-rename-form,
+.sess-del-form {
+  padding: 2px 6px 6px;
+}
+.sess-rename-input {
+  width: 100%;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.sess-rename-input:focus {
+  border-color: var(--accent);
+}
+.sess-rename-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.sess-btn {
+  flex: 1;
+  min-height: 26px;
+  padding: 3px 8px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--fg);
+  background: var(--elev);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.sess-btn-primary {
+  color: var(--accent-fg);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.sess-btn-danger {
+  color: var(--danger-fg);
+  background: var(--danger);
+  border-color: var(--danger);
+}
+.sess-del-form .sess-btn {
+  width: 100%;
+}
+.sess-menu-slot:has(.sess-menu)::before {
+  content: none;
+}
+</style>
+<script>
+(function () {
+  // 菜单加载后拦截菜单内点击的冒泡:挂载 span 的 hx-trigger="click"
+  // (T16 契约)会对菜单内任意点击重新 hx-get 并覆盖当前菜单(重命名输入
+  // 与删除确认态丢失)。在 details 上 stopPropagation 即可——details 原生
+  // 开关、输入聚焦与表单提交(submit 事件)均不受影响。脚本随片段重复
+  // 注入,同一菜单只绑一次。
+  var menus = document.querySelectorAll('details.sess-menu');
+  for (var i = 0; i < menus.length; i++) {
+    var menu = menus[i];
+    if (menu.dataset.sessMenuGuard) continue;
+    menu.dataset.sessMenuGuard = '1';
+    menu.addEventListener('click', function (e) { e.stopPropagation(); });
+  }
+})();
+</script>
+{{end}}

@@ -1,0 +1,17 @@
+{{define "wssessions"}}
+{{if .Error}}
+<p class="side-note">{{.Error}}</p>
+{{else if .Sessions}}
+{{range .Sessions}}
+<div class="sess-row">
+  <a class="sess-link" href="/workspaces/{{$.WorkspaceID}}/sessions/{{.ID}}" title="{{.UpdatedAt}}">
+    <span class="sess-title">{{.Title}}</span>
+    <span class="sess-time">{{.Rel}}</span>
+  </a>
+  <span class="sess-menu-slot" hx-get="/workspaces/{{$.WorkspaceID}}/sessions/{{.ID}}/manage-menu" hx-trigger="click" hx-swap="innerHTML"></span>
+</div>
+{{end}}
+{{else}}
+<p class="side-note">暂无会话</p>
+{{end}}
+{{end}}

@@ -2,7 +2,7 @@
 
 [Crush](https://github.com/charmbracelet/crush) 的轻量 Web 客户端：单 Go 二进制（`html/template` + HTMX + SSE，没有前端构建链），把本机的 Crush 终端 agent 放进手机浏览器 —— 选工作区、开会话、实时看消息流（SSE）、发消息（带附件）、审批工具权限、中断运行、浏览会话里改动的文件。
 
-本仓库是 [eeljoe/crush-web](https://github.com/eeljoe/crush-web) 的定制分支（module path 仍是 `github.com/eeljoe/crush-web`），在上游 v0.1.0 之上加了三块东西：**桌面三栏布局**、**一套可用的审批卡策略**、**移动端适配**。上游原版 README（英文，含完整部署/端点说明）保留在 `docs/upstream-README.md`。
+本仓库是 [eeljoe/crush-web](https://github.com/eeljoe/crush-web) 的定制分支（上游已删除；本分支 module path 为 `github.com/redbrotherchen/crush-web`），在上游 v0.1.0 之上加了三块东西：**桌面三栏布局**、**一套可用的审批卡策略**、**移动端适配**，另新增 Provider 设置页、运行期工作区增删与侧栏轮询优化。上游原版 README（英文，含完整部署/端点说明）保留在 `docs/upstream-README.md`。
 
 > 与 Charm 无关。crush-web 是独立第三方客户端，调用的是 crush server 的 HTTP API；crush 本体为 FSL-1.1-MIT，本项目 MIT，不含 crush 源码。
 
@@ -37,6 +37,17 @@
 ## 快速开始
 
 前提：`crush` 已安装并在 PATH。
+
+**直接安装最新版**（Go 1.26+，等价于拉取带 tag 的发布版本）：
+
+```bash
+go install github.com/redbrotherchen/crush-web@v0.2.0
+# 产物在 $(go env GOPATH)/bin/crush-web
+```
+
+网络不通 GitHub 时，也可以从 Releases 页下载对应平台的预编译二进制。
+
+或者源码构建：
 
 ```bash
 # 1. crush server（必须开 TCP，默认是 unix socket）

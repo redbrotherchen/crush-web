@@ -2,7 +2,7 @@
 
 > 说明：上游 `eeljoe/crush-web` 已于 2026 年从 GitHub 删除（API 返回 404，作者名下无同名迁移仓库），
 > 本 PR 无法提交。文案按"上游仍在"的情形写好，供上游恢复或改投他处时直接使用。
-> 本分支基于上游 v0.1.0，module path 保持 `github.com/eeljoe/crush-web`。
+> 本分支基于上游 v0.1.0；因上游仓库已删除，本分支 module path 为 `github.com/redbrotherchen/crush-web`，从 v0.2.0 起独立发布。
 
 ---
 

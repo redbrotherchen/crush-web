@@ -4,7 +4,7 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 )
 
 // init 注册最近会话跳转路由:GET /recent → 302 到全 workspace 中

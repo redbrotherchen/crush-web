@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 )
 
 // filesMockHandler 构造响应 workspace 列表与 filetracker 文件列表的 mock

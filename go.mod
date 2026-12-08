@@ -1,4 +1,4 @@
-module github.com/eeljoe/crush-web
+module github.com/redbrotherchen/crush-web
 
 go 1.26
 

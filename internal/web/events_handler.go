@@ -3,7 +3,7 @@ package web
 import (
 	"net/http"
 
-	"github.com/eeljoe/crush-web/internal/events"
+	"github.com/redbrotherchen/crush-web/internal/events"
 )
 
 func init() {

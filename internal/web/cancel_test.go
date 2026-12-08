@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 )
 
 // cancelMockHandler 构造 mock crush 分发:GET /v1/workspaces/ws1/sessions

@@ -17,8 +17,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/eeljoe/crush-web/internal/auth"
-	"github.com/eeljoe/crush-web/internal/web"
+	"github.com/redbrotherchen/crush-web/internal/auth"
+	"github.com/redbrotherchen/crush-web/internal/web"
 )
 
 func main() {

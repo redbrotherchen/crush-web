@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/eeljoe/crush-web/internal/notify"
+	"github.com/redbrotherchen/crush-web/internal/notify"
 )
 
 // init 注册待审批摘要路由(路由契约见 docs/tickets/00-index.md §D3):

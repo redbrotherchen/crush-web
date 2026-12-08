@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 )
 
 // composerTemplate 是 composer 片段的模板文件,define 名钉死 "composer"

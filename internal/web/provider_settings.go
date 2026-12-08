@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 )
 
 // providerIDPattern 限制 provider id 的字符集:它会被拼进配置的

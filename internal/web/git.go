@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/eeljoe/crush-web/internal/gitinfo"
+	"github.com/redbrotherchen/crush-web/internal/gitinfo"
 )
 
 // gitStatusData 是 git chip 片段(messages.html 的 "gitstatus" define)

@@ -4,7 +4,7 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 )
 
 // permToggleData 是权限按钮片段(define "perm-toggle")的渲染数据。

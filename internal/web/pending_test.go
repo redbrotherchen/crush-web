@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/eeljoe/crush-web/internal/notify"
+	"github.com/redbrotherchen/crush-web/internal/notify"
 )
 
 // notifyFrame 构造一个双层信封 SSE 帧 JSON,喂给 notify 中枢模拟

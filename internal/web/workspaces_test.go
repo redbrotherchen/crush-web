@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 )
 
 // mockCrush 起一个只响应 GET /v1/workspaces、固定返回 body 的 mock

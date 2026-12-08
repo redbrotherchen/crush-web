@@ -6,6 +6,8 @@
 
 > 与 Charm 无关。crush-web 是独立第三方客户端，调用的是 crush server 的 HTTP API；crush 本体为 FSL-1.1-MIT，本项目 MIT，不含 crush 源码。
 
+> **维护状态：不维护。** 这是个人自用的改动，顺手开源给需要的人。不承诺修 bug、不跟进上游（eeljoe/crush-web）的更新，issue / PR 可能长期不看或直接关。要用就 fork 走，按你自己的环境改；改坏了也自己修。
+
 ```
 手机 / 桌面浏览器 ──HTMX/SSE──> crush-web（单 Go 二进制，Basic Auth）
                                     │

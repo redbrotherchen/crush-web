@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light">
 <title>{{.Title}} · Crush</title>
-<link rel="stylesheet" href="/static/style.css?v=20261208b">
+<link rel="stylesheet" href="/static/style.css?v=20261208c">
 <link rel="stylesheet" href="/static/themes.css">
 <script>
 // 主题系统:localStorage 记忆选择,首帧渲染前应用避免闪烁;
@@ -43,7 +43,12 @@
   <button class="side-expand" id="side-expand" type="button" aria-label="展开侧栏" aria-controls="sidebar">»</button>
   <div class="app">
   <div class="backdrop" id="backdrop" aria-hidden="true"></div>
-  <aside class="sidebar" id="sidebar" aria-label="工作区导航">{{template "sidebar" .}}</aside>
+  {{/* 注意:hx-target 会被 htmx 继承给所有后代。这里刻意不写
+       hx-target="this" —— 否则侧栏内的会话菜单(hx-get manage-menu)
+       也会被重定向到 aside,把整个侧栏替换成菜单片段。默认 target
+       就是触发元素自身,效果相同且不污染后代。 */}}
+  <aside class="sidebar" id="sidebar" aria-label="工作区导航"
+         hx-get="/sidebar" hx-trigger="every 30s" hx-swap="innerHTML">{{template "sidebar" .}}</aside>
   <div class="content">
     <header class="mobilebar">
       <button class="icon-btn" id="nav-toggle" type="button" aria-label="打开导航" aria-controls="sidebar" aria-expanded="false">☰</button>
@@ -110,11 +115,12 @@ function showToast(evt) {
   syncInert();
 })();
 // 侧边栏过滤:按输入过滤 workspace 与会话行(纯客户端 contains 匹配)。
+// 用 document 级委托,因为侧栏会被轮询整体替换,直接绑在旧节点上的
+// 监听会随之失效。
 (function () {
-  var filter = document.getElementById('side-filter');
-  if (!filter) return;
-  filter.addEventListener('input', function () {
-    var q = filter.value.trim().toLowerCase();
+  document.addEventListener('input', function (e) {
+    if (!e.target || e.target.id !== 'side-filter') return;
+    var q = e.target.value.trim().toLowerCase();
     document.querySelectorAll('.side-nav .ws').forEach(function (ws) {
       ws.style.display = (!q || ws.textContent.toLowerCase().indexOf(q) >= 0) ? '' : 'none';
     });
@@ -128,26 +134,76 @@ function showToast(evt) {
   sel.addEventListener('change', function () { window.applyTheme(sel.value); });
 })();
 // 桌面侧栏折叠:与主题/文件栏一样走 localStorage 持久化(键:
-// crush-side-collapsed)。首帧前已在 <head> 应用 class,这里只绑开关;
-// dataset 守卫保证幂等,仅桌面 CSS 生效,移动端抽屉逻辑不受影响。
+// crush-side-collapsed)。按钮同样用委托,侧栏轮询替换后仍可用。
 (function () {
   var KEY = 'crush-side-collapsed';
-  var collapse = document.getElementById('side-collapse');
-  var expand = document.getElementById('side-expand');
-  if (collapse && !collapse.dataset.bound) {
-    collapse.dataset.bound = '1';
-    collapse.addEventListener('click', function () {
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('#side-collapse')) {
       document.documentElement.classList.add('side-collapsed');
-      try { localStorage.setItem(KEY, '1'); } catch (e) {}
-    });
-  }
-  if (expand && !expand.dataset.bound) {
-    expand.dataset.bound = '1';
-    expand.addEventListener('click', function () {
+      try { localStorage.setItem(KEY, '1'); } catch (err) {}
+      return;
+    }
+    if (e.target.closest('#side-expand')) {
       document.documentElement.classList.remove('side-collapsed');
-      try { localStorage.setItem(KEY, '0'); } catch (e) {}
+      try { localStorage.setItem(KEY, '0'); } catch (err) {}
+    }
+  });
+})();
+// 侧栏轮询的状态保持:把展开的 workspace id 作为 open 参数带给服务端,
+// 服务端按它预渲染会话列表;用户正在输入/开着菜单/开着对话框时跳过
+// 本次替换,避免打断操作。
+(function () {
+  var sb = document.getElementById('sidebar');
+  if (!sb) return;
+  var savedScroll = 0;
+  var savedQuery = '';
+
+  document.addEventListener('htmx:configRequest', function (e) {
+    if (!e.detail.elt || e.detail.elt.id !== 'sidebar') return;
+    var open = [];
+    document.querySelectorAll('#sidebar .ws.open').forEach(function (ws) {
+      open.push(ws.getAttribute('data-ws'));
     });
+    e.detail.parameters['open'] = open.join(',');
+    var q = document.getElementById('side-filter');
+    if (q) savedQuery = q.value;
+  });
+
+  function busy() {
+    var el = document.activeElement;
+    if (el && sb.contains(el)) {
+      var tag = el.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    }
+    if (sb.querySelector('dialog[open]')) return true;
+    if (sb.querySelector('details.ws-more[open]')) return true;
+    if (sb.querySelector('details.sess-menu[open]')) return true;
+    return false;
   }
+
+  document.addEventListener('htmx:beforeSwap', function (e) {
+    if (!e.detail.target || e.detail.target.id !== 'sidebar') return;
+    if (busy()) {
+      e.detail.shouldSwap = false;
+      return;
+    }
+    var nav = e.detail.target.querySelector('.side-nav');
+    savedScroll = nav ? nav.scrollTop : 0;
+  });
+
+  document.addEventListener('htmx:afterSwap', function (e) {
+    var t = e.detail.target;
+    if (!t || t.id !== 'sidebar') return;
+    var nav = t.querySelector('.side-nav');
+    if (nav) nav.scrollTop = savedScroll;
+    var q = document.getElementById('side-filter');
+    if (q && savedQuery) {
+      q.value = savedQuery;
+      q.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    var ts = document.getElementById('theme-select');
+    if (ts) ts.value = document.documentElement.getAttribute('data-theme') || 'white-light';
+  });
 })();
 </script>
 </body>

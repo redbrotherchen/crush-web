@@ -9,13 +9,15 @@ import (
 )
 
 // sidebarItem 是侧边栏导航里单个 workspace 的展示形态:Name 取路径
-// basename(与首页卡片同一规则),Active 标记当前所在 workspace,仅
-// Active 项填充 Sessions(展开的会话列表,复用 sessionItem)。
+// basename(与首页卡片同一规则),Active 标记当前所在 workspace。
+// Open 表示该项在侧栏里处于展开态(当前 workspace 或客户端回传的展开
+// 集合),仅 Open 项填充 Sessions(会话列表,复用 sessionItem)。
 type sidebarItem struct {
 	ID       string
 	Name     string
 	Path     string
 	Active   bool
+	Open     bool
 	Sessions []sessionItem
 }
 
@@ -53,16 +55,24 @@ func handleSidebarFragment(w http.ResponseWriter, r *http.Request) {
 // workspace 列表失败返回错误串(侧边栏显示提示,页面不 500);活跃
 // workspace 的会话拉取失败静默降级为只显示 workspace 行。
 func loadSidebar(ctx context.Context, activeWsID string) ([]sidebarItem, string) {
+	return loadSidebarOpen(ctx, activeWsID, nil)
+}
+
+// loadSidebarOpen 是 loadSidebar 的展开态版本:除当前 workspace 外,
+// openIDs 里的 workspace 也一并展开并挂上会话列表。侧栏轮询用它把
+// 客户端的手风琴展开状态带到服务端,避免刷新后展开态丢失。
+func loadSidebarOpen(ctx context.Context, activeWsID string, openIDs []string) ([]sidebarItem, string) {
 	workspaces, err := api.ListWorkspaces(ctx)
 	if err != nil {
 		return nil, err.Error()
 	}
 
-	var sessions []sessionItem
+	open := make(map[string]bool, len(openIDs)+1)
 	if activeWsID != "" {
-		if ss, err := api.ListSessions(ctx, activeWsID); err == nil {
-			sessions = toSessionItems(ss)
-		}
+		open[activeWsID] = true
+	}
+	for _, id := range openIDs {
+		open[id] = true
 	}
 
 	items := make([]sidebarItem, 0, len(workspaces))
@@ -71,9 +81,20 @@ func loadSidebar(ctx context.Context, activeWsID string) ([]sidebarItem, string)
 		if ws.Path == "" { // 空路径无 basename 可用,直接显示 ID
 			name = ws.ID
 		}
-		it := sidebarItem{ID: ws.ID, Name: name, Path: ws.Path, Active: ws.ID == activeWsID}
-		if it.Active {
-			it.Sessions = sessions
+		it := sidebarItem{
+			ID:     ws.ID,
+			Name:   name,
+			Path:   ws.Path,
+			Active: ws.ID == activeWsID,
+			Open:   open[ws.ID],
+		}
+		// 只给展开(打开)项拉会话列表:工作区行本身始终渲染,但
+		// ListSessions 只针对 openIDs/当前 active,避免每轮轮询把
+		// 所有工作区的会话都拉一遍(展开多了请求会线性放大)。
+		if it.Open {
+			if ss, err := api.ListSessions(ctx, ws.ID); err == nil {
+				it.Sessions = toSessionItems(ss)
+			}
 		}
 		items = append(items, it)
 	}

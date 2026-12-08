@@ -174,4 +174,7 @@ type SelectedModelInfo struct {
 
 // Config scope 取值(crush server config.Scope,线上是 int,不是字符串)。
 // ScopeGlobal=0 指向全局配置,ScopeWorkspace=1 指向 .crush/crush.json。
-const ScopeWorkspace = 1
+const (
+	ScopeGlobal    = 0
+	ScopeWorkspace = 1
+)

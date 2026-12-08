@@ -7,12 +7,14 @@
 package web
 
 import (
+	"context"
 	"html/template"
 	"log"
 	"net/http"
 
 	"github.com/eeljoe/crush-web/internal/auth"
 	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/eeljoe/crush-web/internal/prewarm"
 	"github.com/eeljoe/crush-web/internal/static"
 	"github.com/eeljoe/crush-web/internal/templates"
 )
@@ -37,6 +39,7 @@ func init() {
 // mux,否则裸 mux(无鉴权)。
 func NewServer(cfg Config) (*http.Server, error) {
 	api = crushapi.New(cfg.CrushURL)
+	prewarmMgr = prewarm.NewManager(cfg.CrushURL)
 	resolver = newWorkspaceResolver(defaultResolverFile())
 	handler := http.Handler(mux)
 	// id 自愈在鉴权内层：先校验密码，再把失效的 workspace id 换成当前 id。
@@ -45,6 +48,18 @@ func NewServer(cfg Config) (*http.Server, error) {
 		handler = auth.Middleware(cfg.Password)(handler)
 	}
 	return &http.Server{Addr: cfg.Addr, Handler: handler}, nil
+}
+
+// prewarmMgr 管理"哪些项目被保活成 workspace"(见 internal/prewarm)。
+// 由 NewServer 初始化,StartPrewarm 启动;测试可显式注入替身。
+var prewarmMgr *prewarm.Manager
+
+// StartPrewarm 启动保活管理器:读取 crush 的 projects.json,逐个激活并
+// 保持 SSE attach。main 在 goroutine 里调用,返回即表示已在后台运行。
+func StartPrewarm(ctx context.Context) {
+	if prewarmMgr != nil {
+		prewarmMgr.Start(ctx)
+	}
 }
 
 // pageData 是页面渲染的数据契约:每个页面 data 结构内嵌本类型

@@ -15,15 +15,19 @@
 {{end}}
 <label class="sr-only" for="side-filter">搜索工作区和会话</label>
 <input class="side-filter" id="side-filter" type="search" placeholder="搜索" autocomplete="off">
-<div class="side-label">工作区</div>
+<div class="side-label-row">
+  <span class="side-label">工作区</span>
+  <button class="side-add-ws" id="ws-add-open" type="button" title="添加工作区" aria-label="添加工作区">＋</button>
+</div>
 <nav class="side-nav" aria-label="工作区与会话">
   {{if .SidebarError}}
   <p class="side-note">workspace 加载失败:{{.SidebarError}}</p>
   {{end}}
   {{range $ws := .Sidebar}}
-  <div class="ws{{if $ws.Active}} ws-active open{{end}}" data-ws="{{$ws.ID}}"{{if $ws.Active}} data-loaded="1"{{end}}>
+  {{$open := or $ws.Open $ws.Active}}
+  <div class="ws{{if $ws.Active}} ws-active{{end}}{{if $open}} open{{end}}" data-ws="{{$ws.ID}}"{{if $open}} data-loaded="1"{{end}}>
     <div class="ws-row">
-      <button type="button" class="ws-link" aria-expanded="{{if $ws.Active}}true{{else}}false{{end}}" title="{{$ws.Path}}"{{if $ws.Active}} aria-current="page"{{end}}>
+      <button type="button" class="ws-link" aria-expanded="{{if $open}}true{{else}}false{{end}}" title="{{$ws.Path}}"{{if $ws.Active}} aria-current="page"{{end}}>
         <span class="ws-icon" aria-hidden="true"></span>
         <span class="ws-name">{{$ws.Name}}</span>
       </button>
@@ -31,16 +35,31 @@
       <form class="ws-add" method="post" action="/workspaces/{{$ws.ID}}/sessions">
         <button type="submit" title="在 {{$ws.Name}} 新建会话" aria-label="在 {{$ws.Name}} 新建会话">＋</button>
       </form>
+      <details class="ws-more">
+        <summary class="ws-more-btn" title="工作区菜单" aria-label="工作区菜单">⋯</summary>
+        <div class="ws-more-panel">
+          <p class="ws-more-path" title="{{$ws.Path}}">{{$ws.Path}}</p>
+          <details class="ws-remove">
+            <summary class="sess-menu-item sess-menu-del">从列表移除</summary>
+            <form hx-post="/workspaces/{{$ws.ID}}/remove" hx-swap="none">
+              {{/* 带上路径:失效工作区可能已被 server 回收、不在
+                   GET /v1/workspaces 里,后端无法再按 id 反查路径。 */}}
+              <input type="hidden" name="path" value="{{$ws.Path}}">
+              <button class="sess-btn sess-btn-danger" type="submit">确认移除</button>
+            </form>
+          </details>
+        </div>
+      </details>
     </div>
-    <div class="ws-sessions" data-ws-sessions="{{$ws.ID}}"{{if not $ws.Active}} hidden{{end}}>
-      {{if $ws.Active}}
+    <div class="ws-sessions" data-ws-sessions="{{$ws.ID}}"{{if not $open}} hidden{{end}}>
+      {{if $open}}
       {{range $ws.Sessions}}
       <div class="sess-row">
         <a class="sess-link{{if eq .ID $.ActiveSessionID}} sess-active{{end}}" href="/workspaces/{{$ws.ID}}/sessions/{{.ID}}" title="{{.UpdatedAt}}"{{if eq .ID $.ActiveSessionID}} aria-current="page"{{end}}>
           <span class="sess-title">{{.Title}}</span>
           <span class="sess-time">{{.Rel}}</span>
         </a>
-        <span class="sess-menu-slot" hx-get="/workspaces/{{$ws.ID}}/sessions/{{.ID}}/manage-menu" hx-trigger="click" hx-swap="innerHTML"></span>
+        <span class="sess-menu-slot" hx-get="/workspaces/{{$ws.ID}}/sessions/{{.ID}}/manage-menu" hx-trigger="click" hx-target="this" hx-swap="innerHTML"></span>
       </div>
       {{else}}
       <p class="side-note">暂无会话</p>
@@ -49,35 +68,56 @@
     </div>
   </div>
   {{else}}
-  {{if not .SidebarError}}<p class="side-note">暂无 workspace</p>{{end}}
+  {{if not .SidebarError}}<p class="side-note">暂无 workspace,点上方 ＋ 添加项目目录</p>{{end}}
   {{end}}
 </nav>
-<div class="side-theme">
-  <label class="sr-only" for="theme-select">选择主题</label>
-  <select class="theme-select" id="theme-select" title="选择主题">
-    <option value="white-light">White Light</option>
-    <option value="pantera">Pantera</option>
-    <option value="obsidiana">Obsidiana</option>
-    <option value="tokyonight">Tokyo Night</option>
-    <option value="catppuccin">Catppuccin</option>
-    <option value="gruvbox">Gruvbox</option>
-    <option value="nord">Nord</option>
-    <option value="everforest">Everforest</option>
-    <option value="dracula">Dracula</option>
-    <option value="rose-pine">Rosé Pine</option>
-    <option value="kanagawa">Kanagawa</option>
-    <option value="solarized-light">Solarized Light</option>
-  </select>
+<dialog class="ws-dialog" id="ws-dialog">
+  <form class="ws-dialog-form" method="post" action="/workspaces/create"
+        hx-post="/workspaces/create" hx-swap="none">
+    <h2 class="ws-dialog-title">添加工作区</h2>
+    <p class="ws-dialog-hint">填项目目录的绝对路径。添加后 crush-web 会激活它并保持在线。</p>
+    <input class="ws-dialog-input" type="text" name="path" placeholder="/vol1/projects/demo"
+           required autocomplete="off" spellcheck="false" enterkeyhint="done">
+    <div class="ws-dialog-actions">
+      <button class="btn" type="button" data-close-dialog>取消</button>
+      <button class="btn btn-primary" type="submit">添加</button>
+    </div>
+  </form>
+</dialog>
+<div class="side-foot">
+  <a class="side-settings" href="/settings{{if .WorkspaceID}}?ws={{.WorkspaceID}}{{end}}">模型与 Provider 设置</a>
+  <div class="side-theme">
+    <label class="sr-only" for="theme-select">选择主题</label>
+    <select class="theme-select" id="theme-select" title="选择主题">
+      <option value="white-light">White Light</option>
+      <option value="pantera">Pantera</option>
+      <option value="obsidiana">Obsidiana</option>
+      <option value="tokyonight">Tokyo Night</option>
+      <option value="catppuccin">Catppuccin</option>
+      <option value="gruvbox">Gruvbox</option>
+      <option value="nord">Nord</option>
+      <option value="everforest">Everforest</option>
+      <option value="dracula">Dracula</option>
+      <option value="rose-pine">Rosé Pine</option>
+      <option value="kanagawa">Kanagawa</option>
+      <option value="solarized-light">Solarized Light</option>
+    </select>
+  </div>
 </div>
 <script>
 (function () {
-  // 手风琴:点 workspace 行就地展开/收起(允许多展开,纯客户端状态);
-  // 首次展开时 hx-get 会话片段懒加载填入;active 由服务端预填并展开。
-  document.querySelectorAll('.side-nav .ws').forEach(function (ws) {
-    var btn = ws.querySelector('.ws-link');
-    var body = ws.querySelector('.ws-sessions');
-    if (!btn || !body) return;
-    btn.addEventListener('click', function () {
+  // 侧栏会被 htmx 轮询整体替换,因此所有交互用 document 级事件委托 +
+  // window 守卫注册一次:否则每次替换都会重复绑定,点一下手风琴等于
+  // 触发两次(展开又收起)。
+  if (window.__sidebarDelegation) return;
+  window.__sidebarDelegation = true;
+
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('.side-nav .ws-link');
+    if (btn) {
+      var ws = btn.closest('.ws');
+      var body = ws.querySelector('.ws-sessions');
+      if (!body) return;
       var open = ws.classList.toggle('open');
       body.hidden = !open;
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -88,38 +128,63 @@
         });
         ws.dataset.loaded = '1';
       }
-    });
-  });
-  // 红点轮询:每 5s 拉 /pending-requests,按 data-ws 更新各 workspace
-  // 角标的显隐与计数;有会话时红点包一层跳转链接。红点是按钮的兄弟
-  // 节点,点击不会触发 workspace 行 toggle(事件天然隔离)。
-  var badges = document.querySelectorAll('.ws-badge');
-  if (badges.length) {
-    function poll() {
-      fetch('/pending-requests', { headers: { Accept: 'application/json' } })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (data) {
-          if (!data || !data.workspaces) return;
-          badges.forEach(function (badge) {
-            var info = data.workspaces[badge.getAttribute('data-ws')];
-            badge.textContent = '';
-            if (info && info.count > 0 && info.session_id) {
-              var a = document.createElement('a');
-              a.href = '/workspaces/' + encodeURIComponent(badge.getAttribute('data-ws')) + '/sessions/' + encodeURIComponent(info.session_id);
-              a.textContent = info.count > 99 ? '99+' : String(info.count);
-              a.title = '待处理 ' + info.count + ' 项';
-              badge.appendChild(a);
-              badge.hidden = false;
-            } else {
-              badge.hidden = true;
-            }
-          });
-        })
-        .catch(function () {});
+      return;
     }
-    poll();
-    setInterval(poll, 5000);
+    // 工作区/会话菜单内的点击不应冒泡到 htmx 挂载点,否则菜单会被
+    // 重新拉取覆盖(重命名输入与删除确认态丢失)。
+    if (e.target.closest('.ws-more-panel') || e.target.closest('details.sess-menu')) {
+      e.stopPropagation();
+    }
+  });
+
+  // 红点轮询:每次重新查询 DOM(侧栏可能刚被替换),按 data-ws 更新
+  // 各 workspace 角标;有会话时角标包一层跳转链接。
+  function pollBadges() {
+    var badges = document.querySelectorAll('.ws-badge');
+    if (!badges.length) return;
+    fetch('/pending-requests', { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data || !data.workspaces) return;
+        badges.forEach(function (badge) {
+          var info = data.workspaces[badge.getAttribute('data-ws')];
+          badge.textContent = '';
+          if (info && info.count > 0 && info.session_id) {
+            var a = document.createElement('a');
+            a.href = '/workspaces/' + encodeURIComponent(badge.getAttribute('data-ws')) + '/sessions/' + encodeURIComponent(info.session_id);
+            a.textContent = info.count > 99 ? '99+' : String(info.count);
+            a.title = '待处理 ' + info.count + ' 项';
+            badge.appendChild(a);
+            badge.hidden = false;
+          } else {
+            badge.hidden = true;
+          }
+        });
+      })
+      .catch(function () {});
   }
+  pollBadges();
+  setInterval(pollBadges, 5000);
+
+  // 添加工作区对话框:原生 dialog,打开时聚焦输入框。
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('#ws-add-open')) {
+      var dlg = document.getElementById('ws-dialog');
+      if (dlg && dlg.showModal) {
+        dlg.showModal();
+        var input = dlg.querySelector('input[name=path]');
+        if (input) input.focus();
+      }
+      return;
+    }
+    if (e.target.closest('[data-close-dialog]')) {
+      var d = e.target.closest('dialog');
+      if (d) d.close();
+      return;
+    }
+    // 点遮罩关闭(点击 dialog 本身而不是表单内容)。
+    if (e.target.id === 'ws-dialog') e.target.close();
+  });
 })();
 </script>
 {{end}}

@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/eeljoe/crush-web/internal/auth"
-	"github.com/eeljoe/crush-web/internal/prewarm"
 	"github.com/eeljoe/crush-web/internal/web"
 )
 
@@ -89,7 +88,7 @@ func run() error {
 	// 预热历史项目:server 的 workspace 是运行时 claim 制的,server
 	// 重启后全部消失;这里自动重新激活并保持 SSE attach,否则首页
 	// 列不出历史工作区与会话(见 internal/prewarm 包文档)。
-	go prewarm.Start(ctx, *crushURL)
+	go web.StartPrewarm(ctx)
 
 	errCh := make(chan error, 1)
 	go func() {

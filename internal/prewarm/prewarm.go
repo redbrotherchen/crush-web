@@ -61,6 +61,13 @@ var retryDelay = 5 * time.Second
 // 网络抖动)后重连;激活失败(server 未就绪)每 retryDelay 重试。
 // 固定 client_id 保证重连时的 POST 复用同一 workspace。
 func keepAlive(ctx context.Context, crushURL, path string) {
+	keepAliveWith(ctx, crushURL, path, nil)
+}
+
+// keepAliveWith 是 keepAlive 的可观测版本:每次激活/断开时用 onActivate
+// 回调当前 workspace id(断开时回传空串),供 Manager 在移除项目时精确
+// 释放自己持有的 claim。onActivate 为 nil 时行为与 keepAlive 一致。
+func keepAliveWith(ctx context.Context, crushURL, path string, onActivate func(string)) {
 	for {
 		if ctx.Err() != nil {
 			return
@@ -68,7 +75,13 @@ func keepAlive(ctx context.Context, crushURL, path string) {
 		wsID := createWorkspace(ctx, crushURL, path)
 		if wsID != "" {
 			log.Printf("prewarm: activated %s", path)
+			if onActivate != nil {
+				onActivate(wsID)
+			}
 			attachUntilClosed(ctx, crushURL, wsID, path)
+			if onActivate != nil {
+				onActivate("")
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -207,4 +220,58 @@ func projectsPath() string {
 		}
 	}
 	return filepath.Join(base, "crush", "projects.json")
+}
+
+// releaseWorkspace 释放本进程固定 client_id 对某个 workspace 的 claim。
+// 没有其他 client 持有时,server 会把 workspace teardown,它随即从
+// GET /v1/workspaces 消失(会话数据仍在项目自己的 .crush/crush.db)。
+func releaseWorkspace(ctx context.Context, crushURL, wsID string) error {
+	u := strings.TrimRight(crushURL, "/") + "/v1/workspaces/" + url.PathEscape(wsID) +
+		"?client_id=" + url.QueryEscape(ClientID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, u, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNotFound {
+		return fmt.Errorf("DELETE workspace: HTTP %d", resp.StatusCode)
+	}
+	return nil
+}
+
+// findWorkspaceIDByPath 在当前 workspace 列表里按项目路径找 id。用于
+// worker 尚未激活(进程刚启动)时仍能释放 claim。
+func findWorkspaceIDByPath(crushURL, path string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		strings.TrimRight(crushURL, "/")+"/v1/workspaces", nil)
+	if err != nil {
+		return ""
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	var list []struct {
+		ID   string `json:"id"`
+		Path string `json:"path"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
+		return ""
+	}
+	for _, ws := range list {
+		if filepath.Clean(ws.Path) == path {
+			return ws.ID
+		}
+	}
+	return ""
 }

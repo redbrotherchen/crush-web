@@ -2829,3 +2829,436 @@ form.composer:focus-within {
     display: none !important;
   }
 }
+
+/* ---- 侧栏工作区管理(添加/移除)与设置入口 ---- */
+
+.side-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px 2px 10px;
+}
+
+.side-label-row .side-label {
+  padding: 0;
+}
+
+.side-add-ws {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.side-add-ws:hover {
+  color: var(--accent);
+  border-color: var(--border);
+  background: var(--hover);
+}
+
+/* 工作区行右侧的 ⋯ 菜单:桌面 hover 显形,手机常显(见文件末尾媒体查询) */
+.ws-more {
+  position: relative;
+  flex: none;
+  margin: 0;
+}
+
+.ws-more > summary {
+  list-style: none;
+}
+
+.ws-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ws-more-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 26px;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.15s var(--ease);
+}
+
+.ws-row:hover .ws-more-btn,
+.ws-more[open] .ws-more-btn {
+  visibility: visible;
+  opacity: 1;
+}
+
+.ws-more-btn:hover {
+  color: var(--fg);
+}
+
+.ws-more-panel {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 20;
+  width: 220px;
+  padding: 6px;
+  font-size: 13px;
+  background: var(--elev);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+}
+
+.ws-more-path {
+  margin: 0 4px 6px;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-remove > summary {
+  list-style: none;
+}
+
+.ws-remove > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ws-remove form {
+  padding: 2px 6px 6px;
+}
+
+.ws-remove .sess-btn {
+  width: 100%;
+}
+
+.side-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: none;
+}
+
+.side-settings {
+  padding: 7px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.side-settings:hover {
+  color: var(--fg);
+  background: var(--hover);
+  border-color: var(--border);
+}
+
+/* 添加工作区对话框:手机上做成底部弹层,桌面居中 */
+.ws-dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 0;
+  color: var(--fg);
+  background: var(--elev);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+}
+
+.ws-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.ws-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+}
+
+.ws-dialog-title {
+  margin: 0;
+  font-size: 15px;
+}
+
+.ws-dialog-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.ws-dialog-input {
+  width: 100%;
+  padding: 9px 11px;
+  font: inherit;
+  font-size: 13.5px;
+  font-family: var(--font-mono);
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.ws-dialog-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.ws-dialog-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+.ws-dialog-actions .btn {
+  min-height: 36px;
+  padding: 6px 14px;
+}
+
+@media (max-width: 860px) {
+  /* 手机上 .sess-menu-slot 原本靠 hover/focus-within 显形,而触屏没有
+     hover —— 会话的 ⋯ 菜单完全点不到,"删除会话"因此不可达。这里改为
+     常显;工作区菜单同理。 */
+  .sess-menu-slot,
+  .ws-more-btn {
+    visibility: visible;
+    opacity: 1;
+  }
+  .sess-menu-slot,
+  .ws-more-btn {
+    min-height: 32px;
+  }
+  /* 触屏上 ⋯ 的点击热区放大到 40px,避免误触。 */
+  .ws-more-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 17px;
+  }
+  .sess-menu-slot {
+    min-width: 32px;
+    justify-content: center;
+    font-size: 16px;
+  }
+  .ws-dialog {
+    width: 100%;
+    max-width: none;
+    margin: auto auto 0;
+    border-radius: 14px 14px 0 0;
+  }
+}
+
+/* ---- 设置页:Provider / 模型配置 ---- */
+
+.settings {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 8px 0 40px;
+}
+
+.settings-head {
+  margin-bottom: 18px;
+}
+
+.settings-title {
+  margin: 0 0 6px;
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+
+.settings-sub {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.settings-ws {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.settings-ws code {
+  padding: 1px 5px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  background: var(--code-bg, var(--hover));
+  border-radius: 4px;
+}
+
+.settings-ok {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--ok, var(--fg));
+  background: var(--accent-tint, var(--hover));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.prov-card {
+  margin-bottom: 10px;
+  background: var(--elev);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.prov-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding: 13px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.prov-head::-webkit-details-marker {
+  display: none;
+}
+
+.prov-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.prov-id {
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  background: var(--hover);
+  border-radius: 4px;
+}
+
+.prov-url {
+  flex: 1 1 200px;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prov-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 16px 16px;
+  border-top: 1px solid var(--hairline, var(--border));
+}
+
+.prov-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.prov-field > label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.prov-field > input,
+.prov-field > textarea {
+  width: 100%;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.prov-field > input[type="url"],
+.prov-field > input[type="password"],
+.prov-field > textarea,
+.prov-readonly {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.prov-field > input:focus,
+.prov-field > textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.prov-readonly {
+  color: var(--muted) !important;
+  background: var(--hover) !important;
+}
+
+.prov-field > textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.prov-hint {
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.prov-hint code {
+  padding: 0 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: var(--hover);
+  border-radius: 3px;
+}
+
+.prov-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+.prov-new {
+  border-style: dashed;
+}
+
+@media (max-width: 640px) {
+  .settings {
+    padding: 0 0 32px;
+  }
+  .settings-title {
+    font-size: 18px;
+  }
+  .prov-head {
+    padding: 12px 14px;
+  }
+  .prov-form {
+    padding: 4px 14px 14px;
+  }
+  .prov-url {
+    flex-basis: 100%;
+  }
+  /* 输入框 ≥16px 防 iOS 聚焦时页面自动放大 */
+  .prov-field > input,
+  .prov-field > textarea {
+    font-size: 16px;
+  }
+  .ws-dialog-input {
+    font-size: 16px;
+  }
+}

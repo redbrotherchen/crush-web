@@ -1,0 +1,110 @@
+{{define "content"}}
+<section class="settings">
+  <header class="settings-head">
+    <h1 class="settings-title">模型与 Provider</h1>
+    <p class="settings-sub">改这里的 Base URL / API Key / 模型 ID 会写入 crush 的全局配置，对后续对话生效。正在跑的回合不会被打断。</p>
+  </header>
+
+  {{if .Error}}<div class="error-card"><p>{{.Error}}</p></div>{{end}}
+  {{if .Saved}}<div class="settings-ok">已保存。新配置已重载，下一条消息就会用新模型。</div>{{end}}
+
+  {{if .WorkspaceID}}
+  <p class="settings-ws">当前工作区 <code>{{.WorkspaceID}}</code></p>
+  {{else}}
+  <div class="error-card"><p>还没有可用工作区。先在侧栏添加一个项目目录，再回来配置模型。</p></div>
+  {{end}}
+
+  {{range .Providers}}
+  <details class="prov-card">
+    <summary class="prov-head">
+      <span class="prov-title">{{.Name}}</span>
+      <span class="prov-id">{{.ID}}</span>
+      <span class="prov-url">{{if .BaseURL}}{{.BaseURL}}{{else}}未设置 Base URL{{end}}</span>
+    </summary>
+    <form class="prov-form" method="post" action="/settings/provider">
+      <input type="hidden" name="ws" value="{{$.WorkspaceID}}">
+      <input type="hidden" name="id" value="{{.ID}}">
+      <div class="prov-field">
+        <label>Provider ID</label>
+        <input type="text" value="{{.ID}}" readonly class="prov-readonly">
+      </div>
+      <div class="prov-field">
+        <label for="name-{{.ID}}">显示名</label>
+        <input id="name-{{.ID}}" type="text" name="name" value="{{.Name}}" placeholder="DeepSeek">
+      </div>
+      <div class="prov-field">
+        <label for="type-{{.ID}}">接口类型</label>
+        <input id="type-{{.ID}}" type="text" name="type" value="{{.Type}}" list="prov-types" placeholder="completions">
+        <span class="prov-hint">OpenAI 兼容填 <code>completions</code>；Anthropic 协议填 <code>messages</code>；OpenAI Responses 填 <code>responses</code>。</span>
+      </div>
+      <div class="prov-field">
+        <label for="url-{{.ID}}">Base URL</label>
+        <input id="url-{{.ID}}" type="url" name="base_url" value="{{.BaseURL}}" placeholder="https://api.deepseek.com/v1" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="prov-field">
+        <label for="key-{{.ID}}">API Key</label>
+        <input id="key-{{.ID}}" type="password" name="api_key" value="{{.APIKey}}" placeholder="留空表示不修改" autocomplete="new-password" spellcheck="false">
+        <span class="prov-hint">也支持写 <code>$ENV_NAME</code> 引用环境变量。</span>
+      </div>
+      <div class="prov-field">
+        <label for="models-{{.ID}}">模型 ID</label>
+        <textarea id="models-{{.ID}}" name="models" rows="4" spellcheck="false" placeholder="deepseek-chat&#10;deepseek-reasoner">{{range .Models}}{{.}}
+{{end}}</textarea>
+        <span class="prov-hint">每行一个。留空则沿用该 provider 已有的模型列表（或自动发现）。</span>
+      </div>
+      <div class="prov-actions">
+        <button class="btn btn-primary" type="submit">保存</button>
+      </div>
+    </form>
+  </details>
+  {{end}}
+
+  <details class="prov-card prov-new">
+    <summary class="prov-head">
+      <span class="prov-title">＋ 新建 Provider</span>
+      <span class="prov-url">添加一个 OpenAI 兼容或 Anthropic 协议的端点</span>
+    </summary>
+    <form class="prov-form" method="post" action="/settings/provider">
+      <input type="hidden" name="ws" value="{{$.WorkspaceID}}">
+      <div class="prov-field">
+        <label for="new-id">Provider ID</label>
+        <input id="new-id" type="text" name="id" placeholder="deepseek" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,63}" autocomplete="off" spellcheck="false">
+        <span class="prov-hint">只能字母数字下划线中划线，创建后不建议改名（改名等于新建）。</span>
+      </div>
+      <div class="prov-field">
+        <label for="new-name">显示名</label>
+        <input id="new-name" type="text" name="name" placeholder="DeepSeek">
+      </div>
+      <div class="prov-field">
+        <label for="new-type">接口类型</label>
+        <input id="new-type" type="text" name="type" value="completions" list="prov-types">
+      </div>
+      <div class="prov-field">
+        <label for="new-url">Base URL</label>
+        <input id="new-url" type="url" name="base_url" placeholder="https://api.deepseek.com/v1" required autocomplete="off" spellcheck="false">
+      </div>
+      <div class="prov-field">
+        <label for="new-key">API Key</label>
+        <input id="new-key" type="password" name="api_key" placeholder="sk-…" autocomplete="new-password" spellcheck="false">
+      </div>
+      <div class="prov-field">
+        <label for="new-models">模型 ID</label>
+        <textarea id="new-models" name="models" rows="4" spellcheck="false" placeholder="deepseek-chat&#10;deepseek-reasoner"></textarea>
+        <span class="prov-hint">每行一个。留空则由端点自动发现。</span>
+      </div>
+      <div class="prov-actions">
+        <button class="btn btn-primary" type="submit">创建并保存</button>
+      </div>
+    </form>
+  </details>
+
+  <datalist id="prov-types">
+    <option value="completions"></option>
+    <option value="responses"></option>
+    <option value="messages"></option>
+    <option value="openai"></option>
+    <option value="anthropic"></option>
+    <option value="gemini"></option>
+  </datalist>
+</section>
+{{end}}

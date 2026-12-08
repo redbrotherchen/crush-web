@@ -12,11 +12,11 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/eeljoe/crush-web/internal/auth"
-	"github.com/eeljoe/crush-web/internal/crushapi"
-	"github.com/eeljoe/crush-web/internal/prewarm"
-	"github.com/eeljoe/crush-web/internal/static"
-	"github.com/eeljoe/crush-web/internal/templates"
+	"github.com/redbrotherchen/crush-web/internal/auth"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/prewarm"
+	"github.com/redbrotherchen/crush-web/internal/static"
+	"github.com/redbrotherchen/crush-web/internal/templates"
 )
 
 // Config 是 web 服务的启动配置。Password 非空时所有路由(含静态

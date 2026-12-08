@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 )
 
 // setCrush 把包级 api 指向 mock crush server,测试结束自动关闭并还原。

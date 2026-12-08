@@ -6,7 +6,7 @@ import (
 	"html/template"
 	"strings"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
 )

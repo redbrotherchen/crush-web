@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eeljoe/crush-web/internal/templates"
+	"github.com/redbrotherchen/crush-web/internal/templates"
 )
 
 // get 对 mux 发起 GET 请求,返回响应。

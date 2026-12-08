@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 )
 
 // sessionsPageData 是会话列表页的渲染数据:内嵌 pageData(标题/workspace

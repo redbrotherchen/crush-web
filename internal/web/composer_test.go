@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 )
 
 // composerMockHandler 构造发消息接口 mock:校验路径/方法,把请求体解码到

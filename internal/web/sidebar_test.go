@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 )
 
 // TestLoadSidebar:侧边栏列出全部 workspace,仅活跃项展开会话列表

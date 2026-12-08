@@ -11,8 +11,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
-	"github.com/eeljoe/crush-web/internal/notify"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/notify"
 )
 
 // sessionPageData 是会话页的渲染数据:内嵌 pageData(标题/workspace

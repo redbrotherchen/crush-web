@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
-	"github.com/eeljoe/crush-web/internal/gitinfo"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/gitinfo"
 )
 
 // setGitStatusGet 替换包级 gitStatusGet 注入点,测试结束自动还原。

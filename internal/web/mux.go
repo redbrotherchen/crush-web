@@ -3,7 +3,7 @@ package web
 import (
 	"net/http"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 )
 
 // mux 是所有页面 handler 的注册中心;每个 handler 文件在自己的 init() 里

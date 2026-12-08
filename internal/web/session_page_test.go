@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
-	"github.com/eeljoe/crush-web/internal/notify"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/notify"
 )
 
 // msgPart 构造测试用 part 信封({“type”,“data”}):data 任意可序列化值,

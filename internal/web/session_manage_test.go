@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 )
 
 // manageMock 构造会话管理路由的 mock(crush 的 /v1/workspaces/{id}/sessions

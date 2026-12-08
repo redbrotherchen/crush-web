@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 )
 
 // resolveMock 模拟 server 重启后的上游：/v1/workspaces 返回新 id，

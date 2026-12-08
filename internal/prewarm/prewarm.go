@@ -28,7 +28,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eeljoe/crush-web/internal/notify"
+	"github.com/redbrotherchen/crush-web/internal/notify"
 )
 
 // ClientID 是预热的固定 client_id:server 按 client_id 幂等复用

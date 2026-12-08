@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 )
 
 // workspaceResolver 兜底 crush server 重启导致的 workspace id 漂移。

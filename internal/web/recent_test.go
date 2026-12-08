@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eeljoe/crush-web/internal/crushapi"
+	"github.com/redbrotherchen/crush-web/internal/crushapi"
 )
 
 // recentMockHandler 按路径分发 workspace 列表与各 workspace 的会话列表

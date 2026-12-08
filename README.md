@@ -1,503 +1,143 @@
 # crush-web
 
-**English** | [中文](#中文)
+[Crush](https://github.com/charmbracelet/crush) 的轻量 Web 客户端：单 Go 二进制（`html/template` + HTMX + SSE，没有前端构建链），把本机的 Crush 终端 agent 放进手机浏览器 —— 选工作区、开会话、实时看消息流（SSE）、发消息（带附件）、审批工具权限、中断运行、浏览会话里改动的文件。
 
-A lightweight web client for [Crush](https://github.com/charmbracelet/crush): a single Go
-binary (html/template + HTMX + SSE, no frontend build chain) that puts your local Crush
-terminal AI agent in a phone browser — pick a workspace, open sessions, watch the message
-stream live (SSE), send messages (with attachments), approve tool permissions, cancel runs,
-and browse files changed in a session.
+本仓库是 [eeljoe/crush-web](https://github.com/eeljoe/crush-web) 的定制分支（module path 仍是 `github.com/eeljoe/crush-web`），在上游 v0.1.0 之上加了三块东西：**桌面三栏布局**、**一套可用的审批卡策略**、**移动端适配**。上游原版 README（英文，含完整部署/端点说明）保留在 `docs/upstream-README.md`。
 
-![Desktop session view](docs/screenshots/desktop-session.jpg)
-![Mobile session view](docs/screenshots/mobile-session.jpg)
-
-> **Not affiliated with Charm.** crush-web is an independent third-party client for the
-> crush server HTTP API. The pixel logo is hand-drawn; "Crush" is referenced descriptively.
-> crush itself is licensed FSL-1.1-MIT by Charm; this project is MIT and contains no crush code.
+> 与 Charm 无关。crush-web 是独立第三方客户端，调用的是 crush server 的 HTTP API；crush 本体为 FSL-1.1-MIT，本项目 MIT，不含 crush 源码。
 
 ```
-phone browser ──HTMX/SSE──> crush-web (single Go binary, Basic Auth)
-                                 │
-                                 │ HTTP proxy (localhost, no auth)
-                                 ▼
-                  crush server (crush server -H tcp://127.0.0.1:18730)
-                                 │
-                                 ▼
-                  internal/backend (agent engine, workspace, session)
+手机 / 桌面浏览器 ──HTMX/SSE──> crush-web（单 Go 二进制，Basic Auth）
+                                    │
+                                    │ HTTP 代理（回环，无额外认证）
+                                    ▼
+                     crush server（crush server -H tcp://127.0.0.1:18730）
+                                    │
+                                    ▼
+                     backend（agent 引擎 / 工作区 / 会话）
 ```
 
-crush-web hides crush's 60+ `/v1/*` endpoints behind the few pages a phone actually needs.
-All pages are server-rendered; live updates refresh whole fragments over SSE; the only
-frontend JS is a vendored htmx.min.js.
-
-**UI language: Chinese only for now** (i18n is on the roadmap — contributions welcome).
-
----
-
-## Quick start
-
-Prerequisite: the `crush` binary installed and on PATH.
-
-### 1. Start crush server
-
-crush listens on a named pipe / unix socket by default — you **must** pass `-H` for TCP:
-
-```bash
-crush server -H tcp://127.0.0.1:18730
-```
-
-Verify (expect 200):
-
-```bash
-curl http://127.0.0.1:18730/v1/health
-```
-
-### 2. Install crush-web
-
-With Go 1.26+ (the `toolchain` directive fetches the pinned toolchain automatically):
-
-```bash
-go install github.com/eeljoe/crush-web@latest
-```
-
-Or build from source:
-
-```bash
-git clone https://github.com/eeljoe/crush-web
-cd crush-web
-go build -o crush-web .
-```
-
-### 3. Run
-
-```bash
-crush-web
-# same as: crush-web --crush-url http://127.0.0.1:18730 --bind 127.0.0.1:8080
-```
-
-The startup log prints `Listening on http://127.0.0.1:8080 (Basic Auth enabled)` and the
-password-file path. On first run a random password is generated into
-`~/.config/crush-web/password` (override with `--password-file` or the
-`CRUSH_WEB_PASSWORD` environment variable).
-
-### 4. Open the page
-
-Browse to `http://127.0.0.1:8080`. The browser shows a Basic Auth prompt: any username,
-password from the file above. Tell the browser to remember it and it's one-tap afterwards.
-
----
-
-## Phone access (Tailscale)
-
-With Tailscale installed and signed in on both computer and phone:
-
-1. Get the computer's Tailscale IPv4 (100.x):
-
-   ```bash
-   tailscale ip -4
-   ```
-
-2. Restart crush-web bound to that IP (127.0.0.1 is the computer's loopback, not reachable
-   from the phone):
-
-   ```bash
-   crush-web --bind 100.101.102.103:8080
-   ```
-
-   Or use the one-shot deploy script `scripts/deploy-tailscale.ps1` (checks Tailscale and
-   crush server, resolves the IP, launches).
-
-3. Open `http://100.101.102.103:8080` on the phone and enter the password at the Basic Auth
-   prompt.
-
-> If the phone can't connect right after binding a Tailscale IP, check the OS firewall
-> inbound rule for that port.
->
-> Advanced: `tailscale serve` can expose the loopback-bound crush-web as tailnet HTTPS
-> (identity handled by tailnet + ACLs); then `--no-auth --bind 127.0.0.1:8080` is
-> acceptable.
-
----
-
-## Command-line flags
-
-| flag | default | description |
-|------|---------|-------------|
-| `--crush-url` | `http://127.0.0.1:18730` | crush server base URL (must be reachable locally) |
-| `--bind` | `127.0.0.1:8080` | listen address; use the Tailscale IP for phone access; `0.0.0.0` / `::` / empty host are rejected at startup |
-| `--password-file` | `~/.config/crush-web/password` | Basic Auth password file; a 16-hex random password is generated on first run (mode 0600). `CRUSH_WEB_PASSWORD` takes precedence |
-| `--no-auth` | off | disable Basic Auth; **only allowed with a loopback bind** (127.0.0.1 / ::1 / localhost) and prints a loud warning. Non-loopback + `--no-auth` refuses to start |
-
----
-
-## Security
-
-- **Basic Auth is on by default** for every route (static assets and SSE included); passwords
-  are compared in constant time and 401s are logged (without the password).
-- The password lives in a local plaintext file (0600) — don't commit it, don't reuse a
-  password from elsewhere.
-- Two invariants hold with or without auth:
-  1. **Bind check**: `main.go` refuses `0.0.0.0` / `::` / empty host — localhost or a
-     trusted interface (Tailscale) only.
-  2. **Deployment rule**: bind `127.0.0.1` (local) or a Tailscale IP (phone). Never 0.0.0.0.
-- crush server itself has zero auth: keep it on `127.0.0.1:18730`, reachable only by the
-  local web shell. Never bind crush server to a non-local address.
-
-See [SECURITY.md](SECURITY.md) for vulnerability reporting.
-
----
-
-## Features
-
-| feature | notes |
-|---------|-------|
-| workspace picker | list, enter (dir name as display name); historical workspaces prewarmed at startup |
-| session management | list, create, rename, delete, `/recent` jumps to the latest session |
-| message stream | markdown rendering, turn grouping, collapsible thinking blocks (real duration), tool-call rows (name/arg summary/status), collapsible work sections, shell echo + output panel, auto-scroll; SSE events debounced into whole-fragment refreshes |
-| send messages | 202 accepted; attachments (≤5MB, multi-select, inline image preview); errors keep your input |
-| approvals | permission cards (approve/deny, key/token args masked `***`) and question cards (yes/no, single/multi choice, free text); permission mode switch (ask / auto-skip) |
-| cancel run | running badge + stop button cancels the current run |
-| model picker | large/small model selectors grouped by provider, effective immediately |
-| themes | 12 TUI themes, sidebar picker, persisted in localStorage |
-| read-only files | session tracked-files list, text preview (>1MB truncated, binaries unsupported; only listed paths served, others 403) |
-| connection UX | banner "reconnecting…" when crush is unreachable or SSE drops, auto-clears; operation failures surface as toasts |
-
-### Explicitly not (P2+)
-
-File **editing**, slash commands, LSP/MCP/Skills status pages, multi-user auth.
-
----
-
-## Compatibility
-
-- **crush server**: developed and smoke-tested against crush v0.88.x
-  (`crush server -H tcp://...`). The `/v1/*` contract is tracked in
-  `docs/wiki/03-crushapi-contract.md`; crush's server-client API is not yet stable, so
-  expect drift — pin a crush version that works for you.
-- **Browsers**: modern mobile/desktop browsers (Chrome, Edge, Safari). SSE + ES2020 required.
-- **Platforms**: built and tested on Windows; linux/macOS run through CI
-  (build/vet/test). No cgo, single static binary.
-
----
-
-## FAQ
-
-**Q: crush server down or crashed — what do pages look like?**
-
-List pages (workspace/session/files) show error cards; the session page shows a
-"reconnecting…" banner and the SSE area a reconnect hint; actions fail with error toasts.
-Once crush server is back, the banner clears within ~30s (5s polling).
-
-**Q: SSE disconnected?**
-
-The browser `EventSource` reconnects with exponential backoff — no manual refresh. After
-reconnect the message area refreshes wholesale (full pull, no duplicates).
-
-**Q: Port in use?**
-
-Pick another: `crush-web --bind 127.0.0.1:8081` (use the same port for phone access).
-
-**Q: Phone browser won't open / spins forever?**
-
-First confirm the Basic Auth password (path in the startup log), then run the
-phone-connectivity checklist (Tailscale IP, same tailnet, firewall, ping the 100.x address).
-
-**Q: crush-web exits with "Parse bind address"?**
-
-`--bind` was `0.0.0.0` / `::` / empty host, or malformed. Use `127.0.0.1:<port>` or a
-Tailscale IP.
-
----
-
-## Development
-
-```bash
-go build ./...
-go vet ./...
-go test ./...
-```
-
-- Unit tests cover the crushapi client, event parsing, markdown rendering, and page handlers
-  (httptest) — see `*_test.go` in each package.
-- UI acceptance: phone smoke checklist in `scripts/smoke.md`; screenshot script
-  `scripts/visual-shots.js` (requires a global Playwright install; development aid, not CI).
-- Line endings: LF.
-
-### Layout
-
-```
-crush-web/
-  main.go                    # flags/env, bind validation (no 0.0.0.0), startup
-  internal/
-    auth/                    # Basic Auth middleware + password load/generate
-    crushapi/                # crush server HTTP client (/v1/* contract)
-    events/                  # event types and parsing (double envelope)
-    gitinfo/                 # session git branch info (no console window on Windows)
-    notify/                  # approval todo hub (SSE accumulation, drives badges)
-    prewarm/                 # re-activate historical workspaces at startup (SSE keepalive)
-    web/                     # http.ServeMux routes, page/fragment handlers, SSE, markdown
-    templates/               # html/template (base layout + pages + session fragments)
-    static/                  # htmx.min.js, style.css, themes.css, fonts (embed)
-  scripts/                   # deploy / smoke / screenshot helpers
-  docs/
-    SPEC.md                  # spec (single source of truth: decisions, security, changelog)
-    tickets/                 # per-ticket implementation plans (all done)
-    wiki/                    # agent collaboration docs (module catalog, contract, gates)
-    screenshots/             # README screenshots
-```
-
-### Pointers
-
-- `docs/SPEC.md` — single source of truth: architecture, decisions, auth & security,
-  feature list, quality gates, changelog.
-- `docs/tickets/00-index.md` — wave plan, verified crush server facts, integration contracts.
-- `docs/wiki/03-crushapi-contract.md` — crush server `/v1/*` API contract (smoke-verified).
-- `scripts/smoke.md` — full smoke checklist.
-
-Internal docs (SPEC/tickets/wiki) are kept in Chinese as agent-collaboration documents;
-translations are not promised.
-
-## License
-
-MIT — see [LICENSE](LICENSE). Third-party components:
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
----
----
-
-# 中文
-
-Crush 的手机浏览器 Web 前端:一个 Go 单二进制 Web 壳(html/template + HTMX + SSE),
-让手机浏览器能完整操作本机 [Crush](https://charm.land) 终端 AI 助手——选 workspace、
-开会话、看消息流(SSE 实时)、发消息(含附件)、审批工具权限、取消运行、查看会话改动的文件。
-
-> **与 Charm 无关联(not affiliated)**:crush-web 是 crush server HTTP API 的独立第三方
-> 客户端;像素 logo 为自绘,「Crush」为描述性引用。
-
-crush-web 是 crush server 的**第三方客户端**:它隐藏 crush 的 60+ 个 `/v1/*` API,
-只暴露手机上需要的几个页面;所有页面服务端渲染,实时更新走 SSE 整段刷新;前端仅
-htmx.min.js,无 node 构建链。crush server 本身零认证(只绑 127.0.0.1);crush-web
-**默认开启 Basic Auth**,安全边界 = Basic Auth + 绑定检查(拒绝 0.0.0.0)(安全红线见下文)。
-
-**UI 目前仅中文**(i18n 在路线图上,欢迎贡献)。
+## 与上游的差异
+
+| 方面 | 上游 v0.1.0 | 本分支 |
+| --- | --- | --- |
+| 布局 | 两栏（侧栏 + 消息流） | **三栏**：左会话侧栏（可折叠）、中消息流、右 tracked files 面板；≤1100px 自动回落两栏 |
+| Markdown | goldmark 默认配置 | 启用 **GFM 表格扩展**（`extension.Table`），管道表格不再原样显示；不启用 raw HTML |
+| 审批卡位置 | 会被底部模型选择条遮挡 | 粘在 composer 正上方（`bottom: var(--composer-h)`），z-index 高于输入区，卡片出现自动滚入视口 |
+| 审批结果 | 「已批准」卡片长期停留挡屏 | 卡片立即消失，结果只走 2 秒 toast；其它客户端处理过的同理 |
+| 审批超时 | 无 | 600 秒无人处理自动 `deny`，交回 agent |
+| 工作目录内写文件 | 每次弹卡 | `write`/`edit`/`multiedit` 且无 danger、路径在 cwd 内 → 后台 `allow_session`，不弹卡 |
+| 跨客户端 | 各端各自堆卡 | `permission_notification` 按 `tool_call_id` 撤卡，全部端同步 |
+| 自动滚屏 | 输出时不跟随 | 刷新前记录「是否贴底」，贴底则继续贴底；首屏直接停在最新一条 |
+| 模型卡 | L + S 两个胶囊，窄屏互相挤爆 | 只保留 **L**；模型名分「全名/末段」双段显示，窄屏不截成两个一样的 `credit/tra…` |
+| 移动端 | 表格逐字断行、首页留白过大、按钮偏小 | ≤640px 专项适配（见下） |
 
 ## 快速开始
 
-前置:本机已安装 crush 二进制并加入 PATH(`crush` 命令可用)。
-
-### 1. 启动 crush server
-
-crush 默认监听 named pipe / unix socket,**必须显式 `-H` 指定 TCP**:
+前提：`crush` 已安装并在 PATH。
 
 ```bash
+# 1. crush server（必须开 TCP，默认是 unix socket）
 crush server -H tcp://127.0.0.1:18730
-```
+curl -s http://127.0.0.1:18730/v1/health   # 期望 200
 
-验证(应返回 200):
-
-```bash
-curl http://127.0.0.1:18730/v1/health
-```
-
-### 2. 安装 crush-web
-
-需要 Go 1.26+(`toolchain` 指令会自动拉取钉死的工具链):
-
-```bash
-go install github.com/eeljoe/crush-web@latest
-```
-
-或源码构建:
-
-```bash
-git clone https://github.com/eeljoe/crush-web
-cd crush-web
+# 2. 构建（Go 1.26+，go.mod 有 toolchain 指令）
 go build -o crush-web .
+# 离线：GOPROXY=off GOMODCACHE=/path/to/gomodcache go build -o crush-web .
+
+# 3. 运行
+./crush-web --crush-url http://127.0.0.1:18730 --bind 127.0.0.1:8080
 ```
 
-### 3. 运行
-
-默认 flags 即可(默认 `--crush-url http://127.0.0.1:18730`、`--bind 127.0.0.1:8080`):
+首次运行会打印 Basic Auth 密码，并写入 `~/.config/crush-web/password`（0600）。给手机用时改监听地址：
 
 ```bash
-./crush-web
+./crush-web --crush-url http://127.0.0.1:18730 --bind 172.16.130.54:8080
+# 浏览器访问 http://172.16.130.54:8080/ ，用户名随意，密码见上面的文件
 ```
 
-启动日志会打印 `Listening on http://127.0.0.1:8080 (Basic Auth enabled)` 与密码文件路径。
-首次启动自动生成随机密码写入 `~/.config/crush-web/password`(可用 `--password-file`
-或环境变量 `CRUSH_WEB_PASSWORD` 覆盖)。
+### 启动参数与环境变量
 
-### 4. 打开页面
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `--crush-url` | `http://127.0.0.1:18730` | crush server 地址 |
+| `--bind` | `127.0.0.1:8080` | 监听地址；给手机用改成 LAN IP |
+| `--password-file` | `~/.config/crush-web/password` | Basic Auth 密码文件（不存在则生成） |
+| `--no-auth` | `false` | 关闭认证，**只允许回环地址** |
 
-浏览器访问 `http://127.0.0.1:8080`,弹出 Basic Auth 登录框:用户名任意,密码为密码文件
-内容(让浏览器记住密码,之后即开即用)。
+| 环境变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `CRUSH_WEB_PASSWORD` | 空 | 直接指定密码，优先于密码文件 |
+| `CRUSH_WEB_PERM_TIMEOUT` | `600s` | 审批卡等待上限，超时自动拒绝（Go duration 语法） |
+| `CRUSH_PROJECTS_JSON` | `~/.local/share/crush/projects.json` | 覆盖 crush 全局工作区清单路径（prewarm 用） |
 
-## 手机访问(Tailscale)
+## 审批策略
 
-电脑与手机安装 Tailscale 并登录同一账号后:
+与同作者的 [ccrush](https://github.com/redbrotherchen/ccrush) 同一口径：
 
-1. 查电脑的 Tailscale IPv4(100.x):`tailscale ip -4`
-2. 以该 IP 绑定重启 crush-web(不能用 127.0.0.1,那是电脑本机回环):
+| 场景 | 行为 |
+| --- | --- |
+| `write` / `edit` / `multiedit`，无 danger 标记，路径在工作目录内 | `internal/prewarm/permission.go` 后台直接 `allow_session`，页面不弹卡 |
+| 工作目录外的写、`bash` 等命令 | 弹卡；页面 JS 按相同条件预过滤，避免「闪一下又消失」 |
+| 用户点「允许」 | `allow_session`（会话级持久授权），同类请求本会话不再问 |
+| 600 秒无人处理 | 自动 `deny`，agent 收到 `User denied permission` 自行决定终止或换工具；同时撤卡 |
+| 任意客户端已处理 | `permission_notification` → 页面按 `tool_call_id` 移除卡片，不再堆僵尸卡 |
+| 运行结束 | 待审批项清空 |
 
-   ```bash
-   ./crush-web --bind 100.101.102.103:8080
-   ```
+实现位置：
 
-   或一键执行部署脚本(校验 Tailscale 与 crush server、取 IP、拉起,见
-   `scripts/deploy-tailscale.ps1`)。
+- 后端：`internal/prewarm/permission.go`（旁路解析 prewarm 的 SSE 流：`watchPermission` / `armPermTimeout` / `postGrant` / `insideDir`），在 `prewarm.go` 的 `readFrames` 里接入；
+- 前端：`internal/templates/session/messages.html`（事件分发、按 `data-tcid` 撤卡、`pinBottom` 滚动跟随）；`approval.html` + `approval.go`（提交后返回隐藏占位 + `HX-Trigger: approvalResult`，结果只走 toast）。
 
-3. 手机浏览器打开 `http://100.101.102.103:8080`,在 Basic Auth 弹窗输入密码。
+`bash` 故意不做目录自动放行：它的 `Path` 只是 cwd，放行等于放行任意命令。
 
-> 首次绑 Tailscale IP 后手机连不上,先查系统防火墙是否放行了该端口的入站连接。
->
-> Tailscale 进阶:也可用 `tailscale serve` 把本机回环的 crush-web 以 tailnet 内 HTTPS
-> 暴露出去(身份交给 tailnet + ACL),此时可用 `--no-auth` 配合 `--bind 127.0.0.1:8080`。
+## 移动端适配（≤640px）
 
-## 命令行 flags
+| 位置 | 处理 |
+| --- | --- |
+| 消息正文 | 最小 16px（阅读舒适 + iOS 聚焦缩放防护） |
+| Markdown 表格 | `.block-text table` 改 `display:block` + 横向滚动；单元格 `overflow-wrap: break-word` + `min-width: 4.5em`，不再把 `crush-config` 断成 `crush-/confi/g` |
+| 设置条 | 模型胶囊 `flex: 1 1 0` + `min-width: 0`，全链路可收缩；手机隐藏 `L` 前缀，只显示模型名末段（`.l-short`），`title` 保留全名 |
+| 首页 | hero 留白 72/40px → 28/20px，logo `min(400px,58vw)` → `min(280px,68vw)`，第一张工作区卡片进首屏 |
+| 侧栏「+」按钮 | 26px → 40px |
+| 输入框 | `.composer-textarea` min-height 44px、字号 ≥16px |
+| 底部 | `env(safe-area-inset-bottom)` 避开手势条 |
+| 图标按钮 | 顶栏 44×44、消息操作 40px、侧栏行内 36px；`touch-action: manipulation` 去掉 300ms 点击延迟 |
 
-| flag | 默认值 | 说明 |
-|------|--------|------|
-| `--crush-url` | `http://127.0.0.1:18730` | crush server 基地址(必须本机可达) |
-| `--bind` | `127.0.0.1:8080` | 监听地址;手机访问时改为 Tailscale IP;`0.0.0.0` / `::` / 空 host 会被拒绝启动 |
-| `--password-file` | `~/.config/crush-web/password` | Basic Auth 密码文件;不存在则生成 16 位随机 hex 写入(0600)。环境变量 `CRUSH_WEB_PASSWORD` 优先级更高 |
-| `--no-auth` | 关 | 关闭 Basic Auth;**仅允许配合回环绑定**(127.0.0.1 / ::1 / localhost),启动时打印醒目警告。非回环绑定 + `--no-auth` 拒绝启动 |
+> 静态资源带 `?v=` 版本号（`base.html` 里的 `style.css?v=...`），改完 CSS 记得同步改版本号，否则浏览器走缓存看不到变化。
 
-## 安全说明(Basic Auth)
+## systemd（用户级）
 
-- crush-web **默认开启 Basic Auth**(作用于全部路由,含静态资源与 SSE):浏览器原生弹窗,
-  手机友好;密码常数时间比较,401 记日志(不记密码)。
-- 密码优先级:`CRUSH_WEB_PASSWORD` 环境变量 > `--password-file` 指定的密码文件 > 首次启动
-  自动生成 16 位随机 hex 并写入密码文件。密码以明文存于本机文件(0600),**不要提交到 git、
-  不要复用其他账号的密码**。
-- `--no-auth` 仅限回环绑定(127.0.0.1 / ::1 / localhost):典型场景是外层已有身份层
-  (如 `tailscale serve` 的 tailnet ACL);非回环绑定加 `--no-auth` 会被拒绝启动。
-- 鉴权之外仍有两层不变的安全边界:
-  1. **绑定检查**:`main.go` 拒绝 `0.0.0.0` / `::` / 空 host,只能绑 localhost 或
-     Tailscale 等受信网卡的地址;
-  2. **部署约定**:只绑 `127.0.0.1`(本机)或 Tailscale IP(手机),**严禁 0.0.0.0**。
+```ini
+[Unit]
+Description=crush-web
+After=crush-server.service
 
-漏洞报告见 [SECURITY.md](SECURITY.md)。
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/crush-web --crush-url http://127.0.0.1:18730 --bind 172.16.130.54:8080
+Restart=always
+RestartSec=3
 
-## 安全红线
+[Install]
+WantedBy=default.target
+```
 
-1. **禁止 `--bind 0.0.0.0`**:程序启动时即校验并拒绝(同理 `::` 与空 host)。宁可少一个
-   访问渠道,也不开放到全网卡。
-2. **鉴权默认开启**:关闭仅限 `--no-auth` + 回环绑定(外层已有身份层时才考虑)。
-3. **crush server 本身零认证**:只绑定 `127.0.0.1:18730`,只允许本机 web 壳访问;
-   crush-web 是它唯一客户端。**不要**把 crush server 绑到非本机地址。
-
-## 功能清单
-
-### 已实现
-
-| 功能 | 说明 |
-|------|------|
-| workspace 选择 | 列表、进入(显示名 = workspace 路径的目录名);启动时自动预热历史 workspace |
-| 会话管理 | 列表、新建、重命名、删除、`/recent` 跳转最近会话 |
-| 消息流 | markdown 渲染、轮次分组、思考块折叠(真实耗时)、工具调用行(名称/参数摘要/状态)、工作过程折叠条、shell 命令回显与输出面板、自动滚动;SSE 事件去抖后整段刷新 |
-| 发送消息 | 输入框提交,202 受理;支持附件(≤5MB,多选;图片内联预览);空输入/失败有提示且保留输入 |
-| 审批 | permission 卡片(批准/拒绝,key/token 类参数打码 `***`)与 question 卡片(是/否、单选、多选、自由文本);权限模式可切换(每次询问 / 自动跳过) |
-| 取消运行 | 运行中显示「运行中」徽标 +「停止」按钮,点击取消当前 run |
-| 模型选择 | 大模型 / 小模型分别选择,provider 分组展示,切换即生效 |
-| 主题 | 12 套 TUI 主题,侧边栏选择器切换,localStorage 持久化 |
-| 文件只读 | 会话 tracked files 列表、文本内容只读查看(>1MB 截断、二进制提示不支持预览;只服务列表内路径,列表外 403) |
-| 连接状态 | crush 不可达/SSE 断开时顶部横幅「连接中断,正在重连…」,恢复自动消失;操作失败 toast 提示 |
-
-### 不做(P2+)
-
-文件**编辑**、斜杠命令、LSP/MCP/Skills 状态页、多用户鉴权。
-
-## 兼容性
-
-- **crush server**:开发与冒烟基于 crush v0.88.x(`crush server -H tcp://...`);
-  `/v1/*` 契约跟踪在 `docs/wiki/03-crushapi-contract.md`。crush 的 server-client API
-  尚未稳定,契约可能漂移——建议钉住一个可用的 crush 版本。
-- **浏览器**:现代移动/桌面浏览器(Chrome、Edge、Safari);需要 SSE + ES2020。
-- **平台**:Windows 实测;linux/macOS 走 CI(build/vet/test);无 cgo,单静态二进制。
-
-## 常见问题
-
-**Q: crush server 没启动 / 启动后挂了,页面什么样?**
-
-列表页(workspace/会话/文件)显示错误卡片;会话页顶部出现「连接中断,正在重连…」
-横幅,SSE 消息区显示重连提示;发消息/审批等操作显示错误 toast。把 crush server 拉起后,
-30 秒内(轮询 5s)横幅自动消失。
-
-**Q: SSE 断线了?**
-
-浏览器 `EventSource` 自动指数退避重连,无需手动刷新;重连成功后页面自动整段刷新消息区
-(全量拉取,无重复消息)。断线期间横幅常驻,恢复后消失。
-
-**Q: 端口被占用?**
-
-换端口:`./crush-web --bind 127.0.0.1:8081`(手机访问时用同样端口)。
-
-**Q: 手机浏览器打不开 / 一直转圈?**
-
-先确认 Basic Auth 弹窗输入了正确密码(密码文件路径见启动日志);再按「手机连不上」清单
-排查(Tailscale IP、防火墙)。
-
-**Q: crush-web 起不来,报 Parse bind address?**
-
-`--bind` 写成了 `0.0.0.0` / `::` / 空 host,或格式不对。改成 `127.0.0.1:<port>` 或
-Tailscale IP。
-
-**Q: 手机连不上?**
-
-确认:① 绑的是 Tailscale IP(`tailscale ip -4`)而非 127.0.0.1;② 手机与电脑在同一
-Tailscale 账号;③ 系统防火墙放行该端口;④ 手机与电脑在同一网络可先 ping 通 100.x。
-
-## 开发
-
-### 构建 / 测试 / 静态检查
+## 测试
 
 ```bash
-go build ./...
-go vet ./...
-go test ./...
+go test ./internal/...
 ```
 
-- 单测覆盖:crushapi 客户端、事件解析、markdown 渲染、审批/取消/文件等页面 handler
-  (httptest),见各包 `*_test.go`。
-- UI 验收:手机浏览器冒烟,清单在 `scripts/smoke.md`;截图目检脚本 `scripts/visual-shots.js`
-  (依赖全局 Playwright,开发辅助,不进 CI)。
-- 行尾:本仓库 LF。
+覆盖审批提交/取消/已被其它端处理、composer 双段模型标签与 `shortModelName`、markdown 表格渲染、鉴权中间件等。
 
-### 目录结构
+## 已知限制
 
-```
-crush-web/
-  main.go                    # flag/env 解析、绑定地址校验(禁 0.0.0.0)、启动
-  internal/
-    auth/                    # Basic Auth 中间件 + 密码加载/生成
-    crushapi/                # crush server HTTP 客户端封装(/v1/* 契约)
-    events/                  # 事件类型定义与解析(双层信封)
-    gitinfo/                 # 会话 git 分支信息(Windows 免弹窗)
-    notify/                  # 审批待办中枢(SSE 事件累积,驱动红点)
-    prewarm/                 # 启动时自动激活历史 workspace(SSE 保活)
-    web/                     # http.ServeMux 路由、页面/片段 handler、SSE handler、markdown
-    templates/               # html/template(base 布局 + 页面 + 会话页片段)
-    static/                  # htmx.min.js、style.css、themes.css、fonts(embed)
-  scripts/
-    deploy-tailscale.ps1     # Tailscale 一键部署(Windows PowerShell)
-    start.sh                 # 本机开发一键起(Git Bash 示意)
-    smoke.md                 # 手机浏览器冒烟清单
-    visual-shots.js          # Playwright 多视口截图目检
-  docs/
-    SPEC.md                  # 规格说明(唯一事实源:决策、安全、变更记录)
-    tickets/                 # 分 ticket 实现计划(全部完成)
-    wiki/                    # agent 协作文档(模块目录、契约、质量门控)
-    screenshots/             # README 截图
-```
+- UI 文案目前只有中文（上游即如此）。
+- `bash` 不做免审批自动放行，只做「批准一次，本会话内同类不再问」。
+- 右侧文件面板只读，不做文件编辑。
+- 只代理 crush `/v1/*` 中页面实际用到的一部分端点；完整端点说明见 `docs/upstream-README.md`。
 
-### 文档指针
+## 致谢
 
-- `docs/SPEC.md` — 唯一事实源:架构、决策、认证与安全、页面功能清单、质量门控、变更记录。
-- `docs/tickets/00-index.md` — 波次计划、crush server 已核实事实、跨 ticket 集成契约。
-- `docs/wiki/03-crushapi-contract.md` — crush server `/v1/*` API 契约(真实冒烟核实)。
-- `scripts/smoke.md` — 全量冒烟清单。
-
-## 许可证
-
-MIT,见 [LICENSE](LICENSE);第三方组件见
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+上游 [eeljoe/crush-web](https://github.com/eeljoe/crush-web)：页面骨架、HTMX/SSE 刷新模型、Basic Auth、prewarm 机制与全部原始文档（`docs/`）。本分支只在其上做了布局、审批与移动端的增量修改。

@@ -1828,6 +1828,13 @@ select.cs-select {
   white-space: nowrap;
 }
 
+/* 模型名的两段写法:l-full 是完整名(桌面),l-short 是去掉 provider 路由
+   前缀的末段(窄屏)。窄屏胶囊只有 ~130px,完整名会被截成两个一模一样的
+   "credit/tra…",看不出选的是哪个模型。 */
+.cs-btn-label .l-short {
+  display: none;
+}
+
 .cs-caret {
   flex: none;
   width: 8px;
@@ -2109,6 +2116,19 @@ form.composer:focus-within {
 
 /* ---- 审批卡片 ---- */
 
+/* 审批槽也要 sticky 在输入区上方:
+   #composer 是 sticky bottom:0、z-index:15,审批卡片若只是普通流元素,
+   滚到底时会被设置条/模型选择框盖住,得往上滑才能点到批准/拒绝。
+   这里 sticky 到 --composer-h(composer 实际高度,由 messages.html 的
+   JS 实时写入),z-index 提到 16,并给不透明底色避免叠影。 */
+#approval-slot {
+  position: sticky;
+  bottom: var(--composer-h, 0px);
+  z-index: 16;
+  padding-bottom: 6px;
+  background: linear-gradient(to bottom, transparent, var(--bg) 40%);
+}
+
 .approval-card {
   margin: 12px 0;
   padding: 14px 16px;
@@ -2135,6 +2155,14 @@ form.composer:focus-within {
 .approval-params {
   max-height: 240px;
   overflow: auto;
+}
+
+/* 超时提示：10 分钟内不处理会被自动拒绝，提前把规则写在卡上。 */
+.approval-hint {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
 }
 
 .approval-question {
@@ -2472,6 +2500,124 @@ form.composer:focus-within {
   .cs-model,
   .cs-selectbox {
     min-width: 0;
+  }
+
+  /* ---- 表格:手机上不要被压成「逐字断行」 ----
+     .block-text 全局是 overflow-wrap:anywhere,它让单元格的 min-content
+     宽度≈0,于是「crush-config」被断成 crush-/confi/g 三行,而右侧
+     中文列反而很宽。表格内改回 break-word(只在必要时断),并给单元格
+     一个最小宽度,列宽按内容自然分配。表格整体仍可横向滑动兜底。 */
+  .block-text table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .block-text table th,
+  .block-text table td {
+    overflow-wrap: break-word;
+    word-break: normal;
+    min-width: 4.5em;
+  }
+
+  /* 手机端省略号也不该切掉模型名的关键后半段:只显示 provider 之后的
+     模型名末段(见 .l-short),截断时省略号落在 label 本身仍然可见。 */
+  .cs-btn-label {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0; /* flex item 默认 min-width:auto 会锁住内容宽度,导致胶囊撑出屏幕 */
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12.5px;
+  }
+
+  .cs-btn-label .l-full {
+    display: none;
+  }
+
+  .cs-btn-label .l-short {
+    display: inline;
+  }
+
+  /* 取消 110px 的硬上限,让两个模型胶囊按可用宽度均分、并且能被压缩:
+     短名(deepseek-v4.1-flash)在 390 屏能显示到 v4.1-fl…,
+     更窄的屏才退化成省略号;但绝不允许把 S 胶囊挤出屏幕。 */
+  .cs-model {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  /* .cs-right 必须可收缩:它默认 min-width:auto,内容一撑就整块溢出到
+     屏幕外,把 S 胶囊挡在可视区右边。 */
+  .cs-right {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .cs-selectbox {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .cs-btn {
+    flex: 1 1 0;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    padding: 3px 5px;
+    justify-content: space-between;
+  }
+
+  /* 手机上两个胶囊并排,L/S 前缀可省,把宽度全留给模型名 */
+  .cs-name {
+    display: none;
+  }
+
+  /* context 圆环与设置条内边距收紧一档,把省下的 ~20px 让给模型名:
+     390 屏因此能显示到 deepseek-v4.1-fl…,而不是 deepseek-v4.… */
+  .cs-right .ctx-ring {
+    width: 32px;
+    height: 32px;
+    margin: 0 4px;
+  }
+
+  .composer-settings {
+    padding: 6px 8px;
+  }
+
+  .cs-btn {
+    padding: 3px 4px;
+  }
+
+  .cs-caret {
+    width: 7px;
+  }
+
+  /* ---- 首页 hero:桌面 72px 的大留白在手机上把首屏全占了 ----
+     压到 28px 上留白,logo 按屏宽缩放,让第一张工作区卡片直接进首屏。 */
+  .hero {
+    padding: 28px 0 20px;
+  }
+
+  .hero-logo {
+    width: min(280px, 68vw);
+  }
+
+  .hero-sub {
+    font-size: 12.5px;
+  }
+
+  /* ---- 侧栏工作区行的「+」按钮:桌面 26px,手机上点不准 ---- */
+  .ws-add button {
+    width: 40px;
+    height: 40px;
+    font-size: 18px;
   }
 }
 

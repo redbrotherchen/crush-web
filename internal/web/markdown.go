@@ -8,17 +8,23 @@ import (
 
 	"github.com/eeljoe/crush-web/internal/crushapi"
 	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/extension"
 )
 
-// renderMarkdown 用 goldmark 默认配置渲染 markdown:不启用 raw HTML,
-// 消息里的 <script> 等原始标签被中性化为 `<!-- raw HTML omitted -->`
-// (块级整体省略、行内仅保留内层文本),绝不进入 DOM 执行;渲染后给
-// 链接统一追加 target="_blank" rel="noopener"(简单字符串替换,见
-// T08 ticket)。返回值为 template.HTML,由调用方(模板)直接输出。
+// md 是全局共享的 goldmark 实例:启用 GFM 表格扩展(agent 常用
+// `| 列 | 列 |` 输出技能/清单,默认配置会把管道符当普通文本显示,
+// 看起来像乱码),但不启用 raw HTML —— 消息里的 <script> 等原始标签
+// 仍被中性化为 `<!-- raw HTML omitted -->`,绝不进入 DOM 执行。
+// goldmark 实例可并发复用,放包级避免每条消息重建。
+var md = goldmark.New(goldmark.WithExtensions(extension.Table))
+
+// renderMarkdown 渲染 markdown,渲染后给链接统一追加
+// target="_blank" rel="noopener"(简单字符串替换,见 T08 ticket)。
+// 返回值为 template.HTML,由调用方(模板)直接输出。
 func renderMarkdown(s string) template.HTML {
 	var buf bytes.Buffer
-	if err := goldmark.Convert([]byte(s), &buf); err != nil {
-		// 默认配置下 Convert 不会失败;兜底按纯文本转义输出,仍安全。
+	if err := md.Convert([]byte(s), &buf); err != nil {
+		// 该配置下 Convert 不会失败;兜底按纯文本转义输出,仍安全。
 		return template.HTML(html.EscapeString(s))
 	}
 	out := strings.ReplaceAll(buf.String(), `<a href="`, `<a target="_blank" rel="noopener" href="`)

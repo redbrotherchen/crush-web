@@ -268,8 +268,11 @@ func TestApprovalGrantAllow(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
-	if !strings.Contains(rec.Body.String(), "已批准") {
-		t.Fatalf("body missing approve text: %s", rec.Body.String())
+	if strings.Contains(rec.Body.String(), "已批准") {
+		t.Fatalf("result card must not stay visible: %s", rec.Body.String())
+	}
+	if !strings.Contains(rec.Header().Get("HX-Trigger"), "已批准") {
+		t.Fatalf("HX-Trigger missing approve notice: %q", rec.Header().Get("HX-Trigger"))
 	}
 	if got.Action != "allow" {
 		t.Errorf("grant action = %q, want %q", got.Action, "allow")
@@ -307,8 +310,11 @@ func TestApprovalGrantDeny(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
-	if !strings.Contains(rec.Body.String(), "已拒绝") {
-		t.Fatalf("body missing deny text: %s", rec.Body.String())
+	if strings.Contains(rec.Body.String(), "已拒绝") {
+		t.Fatalf("result card must not stay visible: %s", rec.Body.String())
+	}
+	if !strings.Contains(rec.Header().Get("HX-Trigger"), "已拒绝") {
+		t.Fatalf("HX-Trigger missing deny notice: %q", rec.Header().Get("HX-Trigger"))
 	}
 	if got.Action != "deny" {
 		t.Errorf("grant action = %q, want %q", got.Action, "deny")
@@ -325,8 +331,11 @@ func TestApprovalGrantResolvedFalse(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
-	if !strings.Contains(rec.Body.String(), "已被其他客户端处理") {
-		t.Fatalf("body missing resolved=false text: %s", rec.Body.String())
+	if strings.Contains(rec.Body.String(), "已被其他客户端处理") {
+		t.Fatalf("resolved card must not stay visible: %s", rec.Body.String())
+	}
+	if !strings.Contains(rec.Header().Get("HX-Trigger"), "已被其他客户端处理") {
+		t.Fatalf("HX-Trigger missing resolved notice: %q", rec.Header().Get("HX-Trigger"))
 	}
 }
 
@@ -468,8 +477,8 @@ func TestApprovalAnswer(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 			}
-			if !strings.Contains(rec.Body.String(), "已提交答案") {
-				t.Fatalf("body missing submit text: %s", rec.Body.String())
+			if !strings.Contains(rec.Header().Get("HX-Trigger"), "已提交答案") {
+				t.Fatalf("HX-Trigger missing submit notice: %q", rec.Header().Get("HX-Trigger"))
 			}
 			if got.BatchRequestID != "b1" {
 				t.Errorf("batch_request_id = %q, want %q", got.BatchRequestID, "b1")
@@ -520,8 +529,8 @@ func TestApprovalCancel(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
-	if !strings.Contains(rec.Body.String(), "已取消") {
-		t.Fatalf("body missing cancel text: %s", rec.Body.String())
+	if !strings.Contains(rec.Header().Get("HX-Trigger"), "已取消") {
+		t.Fatalf("HX-Trigger missing cancel notice: %q", rec.Header().Get("HX-Trigger"))
 	}
 	if gotBatch != "b1" {
 		t.Errorf("batch_request_id = %q, want %q", gotBatch, "b1")

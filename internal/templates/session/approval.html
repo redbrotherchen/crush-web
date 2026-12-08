@@ -1,6 +1,6 @@
 {{define "approvalcard"}}
 {{if .Question}}
-<div class="approval-card">
+<div class="approval-card" data-kind="question" data-tcid="{{.Question.ID}}">
   {{if .Question.ConfirmTitle}}<h3 class="approval-title">{{.Question.ConfirmTitle}}</h3>{{end}}
   {{if .Question.ConfirmDescription}}<p class="approval-desc">{{.Question.ConfirmDescription}}</p>{{end}}
   <form class="approval-form" hx-post="/workspaces/{{$.WorkspaceID}}/questions/answer" hx-target="closest .approval-card" hx-swap="outerHTML">
@@ -38,11 +38,12 @@
   </form>
 </div>
 {{else}}
-<div class="approval-card">
+<div class="approval-card" data-kind="permission" data-tcid="{{.Permission.ToolCallID}}">
   {{if .Permission.ToolName}}<h3 class="approval-title">{{.Permission.ToolName}}</h3>{{end}}
   {{if .Permission.Description}}<p class="approval-desc">{{.Permission.Description}}</p>{{end}}
   {{if .Permission.Path}}<p class="approval-path"><code>{{.Permission.Path}}</code></p>{{end}}
   {{if .ParamsMasked}}<pre class="approval-params">{{.ParamsMasked}}</pre>{{end}}
+  <p class="approval-hint">10 分钟内未处理将自动拒绝，由 agent 自行决定后续动作</p>
   <form class="approval-form" hx-post="/workspaces/{{$.WorkspaceID}}/permissions/grant" hx-target="closest .approval-card" hx-swap="outerHTML">
     <input type="hidden" name="id" value="{{.Permission.ID}}">
     <input type="hidden" name="session_id" value="{{.Permission.SessionID}}">

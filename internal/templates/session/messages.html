@@ -40,30 +40,150 @@
 <script>
   const WS_ID = {{.WorkspaceID}};
   const SID = {{.SessionID}};
+  const WS_PATH = {{.WorkspacePath}};
+
+  // 审批自动放行:工作目录内的文件读写(write/edit/multiedit)且服务端
+  // 没标危险时,后端 prewarm 已经替我们放行了,页面不再画卡片——否则
+  // 每写一个文件就闪一次审批卡,正是「反复弹窗」的来源。
+  const AUTO_TOOLS = { write: 1, edit: 1, multiedit: 1 };
+  function normalizePath(p) {
+    var out = [];
+    String(p || "").split("/").forEach(function (seg) {
+      if (!seg || seg === ".") return;
+      if (seg === "..") { out.pop(); return; }
+      out.push(seg);
+    });
+    return "/" + out.join("/");
+  }
+  function insideDir(dir, p) {
+    if (!dir || !p) return false;
+    var d = normalizePath(dir);
+    var a = normalizePath(p.charAt(0) === "/" ? p : d + "/" + p);
+    return a === d || a.indexOf(d + "/") === 0;
+  }
+  function autoApproved(env) {
+    var inner = env.payload && env.payload.payload;
+    if (!inner || !inner.tool_name) return false;
+    if (!AUTO_TOOLS[String(inner.tool_name).toLowerCase()]) return false;
+    if (inner.danger) return false;
+    return insideDir(WS_PATH, inner.path);
+  }
 
   // SSE 实时刷新:message/run_complete/session 事件去抖 300ms 后整段
   // 重拉消息区与运行控制区(全量刷新,无增量追加/去重)。
   let refreshTimer = null;
+  // pinBottom:刷新前用户是否贴着底部;是则刷新后继续贴底(自动跟随
+  // agent 输出),否则保留上滚位置并显示「新消息」浮标。
+  let pinBottom = true;
+
+  function messageScroller() {
+    const el = document.getElementById("messages");
+    if (el && el.scrollHeight > el.clientHeight) return el;
+    return document.scrollingElement || document.documentElement;
+  }
+  function nearBottom() {
+    const s = messageScroller();
+    return s.scrollHeight - s.scrollTop - s.clientHeight < 80;
+  }
+  function scrollToBottom() {
+    const s = messageScroller();
+    s.scrollTop = s.scrollHeight;
+  }
   function scheduleRefresh() {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(function () {
+      // 刷新前记下「用户当时是否贴着底部」:片段替换会让 scrollHeight
+      // 变大,替换后再判断会永远判成「已上滚」,于是输出再多也不滚屏。
+      pinBottom = nearBottom();
       htmx.ajax("GET", "/workspaces/" + WS_ID + "/sessions/" + SID + "/messages", "#messages");
       htmx.ajax("GET", "/workspaces/" + WS_ID + "/sessions/" + SID + "/run-controls", "#run-controls");
     }, 300);
   }
 
+  function toast(msg) {
+    var slot = document.getElementById("toast-slot");
+    if (!slot) return;
+    var el = document.createElement("div");
+    el.className = "toast";
+    el.textContent = msg;
+    slot.appendChild(el);
+    setTimeout(function () { el.remove(); }, 2200);
+  }
+
+  function approvalSlot() { return document.getElementById("approval-slot"); }
+
+  // 审批槽里没有任何可见卡片时就隐藏(隐藏的 .approval-done 占位不算)。
+  function syncApprovalSlot() {
+    var slot = approvalSlot();
+    if (!slot) return;
+    var has = slot.querySelector(".approval-card:not([hidden])");
+    slot.hidden = !has;
+    if (!has) slot.innerHTML = "";
+    requestAnimationFrame(syncComposerOffset);
+  }
+
   // 审批/问题事件:取内层 payload.payload(事件内层信封的 payload 字段),
-  // POST 到 approval-card 路由渲染卡片填入 #approval-slot 并显示。
+  // POST 到 approval-card 路由渲染卡片,追加到审批槽。
   function handleApprovalEvent(env) {
     const inner = env.payload && env.payload.payload;
-    const slot = document.getElementById("approval-slot");
+    const slot = approvalSlot();
     if (!inner || !slot) return;
+    var tcid = inner.tool_call_id || inner.id || "";
+    if (tcid && slot.querySelector('[data-tcid="' + tcid + '"]')) return;
     htmx.ajax("POST", "/workspaces/" + WS_ID + "/sessions/" + SID + "/approval-card", {
       target: "#approval-slot",
+      swap: "beforeend",
       values: { payload: JSON.stringify(inner) }
     });
     slot.hidden = false;
+    // 卡片可能落在视口外/输入区后面,滚到刚好可见处再让 sticky 兜住。
+    requestAnimationFrame(syncComposerOffset);
+    requestAnimationFrame(function () { slot.scrollIntoView({ block: "nearest" }); });
   }
+
+  // 其它客户端(另一个标签页/crush-web/TUI)解决了审批时,crush 会发
+  // permission_notification;按 tool_call_id 撤掉对应卡片,不再堆僵尸卡。
+  function handleApprovalResolved(env) {
+    var inner = env.payload && env.payload.payload;
+    if (!inner) return;
+    var tcid = inner.tool_call_id || inner.batch_id || "";
+    var slot = approvalSlot();
+    if (slot && tcid) {
+      var card = slot.querySelector('[data-tcid="' + tcid + '"]');
+      if (card) card.remove();
+    }
+    syncApprovalSlot();
+  }
+
+  // composer 是 sticky bottom,审批槽要粘在它正上方:把 composer 实际高度
+  // 写进 --composer-h。composer 片段每 30s/每次发送会被 outerHTML 替换,
+  // 高度会变,所以监听 body 的 htmx:afterSwap 与 resize 持续同步。
+  function syncComposerOffset() {
+    const c = document.getElementById("composer");
+    if (!c) return;
+    document.documentElement.style.setProperty("--composer-h", c.offsetHeight + "px");
+  }
+  syncComposerOffset();
+  document.body.addEventListener("htmx:afterSwap", syncComposerOffset);
+  window.addEventListener("resize", syncComposerOffset);
+
+  // 审批卡提交成功后服务端会删掉卡片(返回隐藏占位),HX-Trigger 带
+  // approvalResult;这里只提示一句结果,不再让「已批准」卡停在屏幕上。
+  document.body.addEventListener("approvalResult", function (e) {
+    var msg = e.detail && e.detail.message;
+    if (msg) toast(msg);
+    syncApprovalSlot();
+  });
+
+  // 审批槽内容渲染完后再同步一次(卡片高度会影响上方留白)。
+  document.body.addEventListener("htmx:afterSettle", function (e) {
+    if (e.detail && e.detail.target && (e.detail.target.id === "approval-slot" || e.detail.target.classList.contains("approval-card"))) {
+      syncComposerOffset();
+      syncApprovalSlot();
+      var slot = approvalSlot();
+      if (slot && !slot.hidden) slot.scrollIntoView({ block: "nearest" });
+    }
+  });
 
   const es = new EventSource("/workspaces/" + WS_ID + "/events/stream");
   es.onmessage = function (e) {
@@ -75,8 +195,12 @@
     }
     if (env.type === "message" || env.type === "run_complete" || env.type === "session") {
       scheduleRefresh();
-    } else if (env.type === "permission_request" || env.type === "question_batch_request") {
+    } else if (env.type === "permission_request") {
+      if (!autoApproved(env)) handleApprovalEvent(env);
+    } else if (env.type === "question_batch_request") {
       handleApprovalEvent(env);
+    } else if (env.type === "permission_notification" || env.type === "question_batch_notification") {
+      handleApprovalResolved(env);
     }
   };
   // EventSource 断线由浏览器自动重连,无需处理(连接横幅由 T13 负责)。
@@ -116,16 +240,16 @@
     });
   })();
 
-  // 自动滚动 + 新消息浮标:消息区每次 htmx 替换后,若用户已上滚(距底
-  // ≥80px)则显示「↓ 新消息」浮标;距底 <80px 则隐藏浮标并滚底(保留
-  // 原有滚底逻辑)。
+  // 自动滚动 + 新消息浮标:消息区每次 htmx 替换后,若刷新前用户在底部
+  // (pinBottom)就继续滚底——这是「agent 输出自动跟随」的关键;用户主动
+  // 上滚过(pinBottom=false)则保持位置并显示「↓ 新消息」浮标。
   document.body.addEventListener("htmx:afterSwap", function (e) {
     const el = e.detail.target;
     if (!el || el.id !== "messages") return;
-    const scroller = el.scrollHeight > el.clientHeight ? el : (document.scrollingElement || document.documentElement);
     const jump = document.getElementById("jump-latest");
-    if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80) {
-      scroller.scrollTop = scroller.scrollHeight;
+    if (pinBottom || nearBottom()) {
+      scrollToBottom();
+      pinBottom = true;
       if (jump) jump.hidden = true;
     } else if (jump) {
       jump.hidden = false;
@@ -139,12 +263,24 @@
     if (!jump || jump.dataset.jumpBound) return;
     jump.dataset.jumpBound = "1";
     jump.addEventListener("click", function () {
-      const el = document.getElementById("messages");
-      const scroller = el && el.scrollHeight > el.clientHeight ? el : (document.scrollingElement || document.documentElement);
-      scroller.scrollTop = scroller.scrollHeight;
+      pinBottom = true;
+      scrollToBottom();
       jump.hidden = true;
     });
   })();
+
+  // 首屏直接停在最新一条:聊天页打开就该看到最后的消息,而不是从头
+  // 往上翻。composer 是异步 hx-get 加载的,布局会在它插入后再变一次,
+  // 所以 load 之后再补滚两拍,避免差出半屏。
+  function stickIfPinned() { if (pinBottom) requestAnimationFrame(scrollToBottom); }
+  requestAnimationFrame(scrollToBottom);
+  window.addEventListener("load", function () {
+    setTimeout(function () { pinBottom = true; scrollToBottom(); }, 300);
+    setTimeout(scrollToBottom, 900);
+  });
+  document.body.addEventListener("htmx:afterSwap", function (e) {
+    if (e.detail && e.detail.target && e.detail.target.id === "composer") stickIfPinned();
+  });
 
   // git chip 可见性恢复刷新:切回标签页时立即重拉一次最新分支。
   document.addEventListener("visibilitychange", function () {

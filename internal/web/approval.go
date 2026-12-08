@@ -178,10 +178,19 @@ func handleQuestionsCancel(w http.ResponseWriter, r *http.Request) {
 	writeApprovalResult(w, "已取消")
 }
 
-// writeApprovalResult 写一个替换整张卡片的简单结果片段(批准/拒绝/已取消
-// 等终态,替换后无交互)。
+// writeApprovalResult 写一个不可见的占位片段:outerHTML 替换后卡片从
+// 页面上消失(不再用「已批准」这类可见卡长时间挡住会话),结果通过
+// HX-Trigger 的 approvalResult 事件交给页面 toast 提示。
 func writeApprovalResult(w http.ResponseWriter, text string) {
-	fmt.Fprintf(w, `<div class="approval-card"><p>%s</p></div>`, template.HTMLEscapeString(text))
+	if text != "" {
+		payload, err := json.Marshal(map[string]any{
+			"approvalResult": map[string]string{"message": text},
+		})
+		if err == nil {
+			w.Header().Set("HX-Trigger", string(payload))
+		}
+	}
+	fmt.Fprint(w, `<div class="approval-card approval-done" hidden></div>`)
 }
 
 // writeApprovalError 写错误提示片段,同样覆盖卡片位置;文案来自 crush

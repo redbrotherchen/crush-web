@@ -37,9 +37,12 @@ func init() {
 // mux,否则裸 mux(无鉴权)。
 func NewServer(cfg Config) (*http.Server, error) {
 	api = crushapi.New(cfg.CrushURL)
+	resolver = newWorkspaceResolver(defaultResolverFile())
 	handler := http.Handler(mux)
+	// id 自愈在鉴权内层：先校验密码，再把失效的 workspace id 换成当前 id。
+	handler = resolver.wrap(handler)
 	if cfg.Password != "" {
-		handler = auth.Middleware(cfg.Password)(mux)
+		handler = auth.Middleware(cfg.Password)(handler)
 	}
 	return &http.Server{Addr: cfg.Addr, Handler: handler}, nil
 }

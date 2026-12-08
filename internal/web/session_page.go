@@ -23,10 +23,13 @@ type sessionPageData struct {
 	pageData
 	SessionID    string
 	SessionTitle string
-	Turns        []turnVM
-	Busy         bool
-	Error        string // 消息拉取失败时的错误文案(crush 不可达等)
-	PendingCards []approvalCardData
+	// WorkspacePath 是该项目在磁盘上的绝对路径;页面 JS 用它判断审批
+	// 请求是否落在工作目录内(目录内的文件读写直接放行,不弹卡)。
+	WorkspacePath string
+	Turns         []turnVM
+	Busy          bool
+	Error         string // 消息拉取失败时的错误文案(crush 不可达等)
+	PendingCards  []approvalCardData
 }
 
 // turnVM 是一轮会话的展示模型:一条用户消息 + 它触发的全部助手块。
@@ -117,6 +120,9 @@ func loadSessionPage(ctx context.Context, wsID, sid string) sessionPageData {
 		data.Turns[len(data.Turns)-1].Streaming = true
 	}
 	data.WorkspaceName = resolveWorkspaceName(ctx, wsID)
+	if p, ok := resolveWorkspacePath(ctx, wsID); ok {
+		data.WorkspacePath = p
+	}
 	return data
 }
 

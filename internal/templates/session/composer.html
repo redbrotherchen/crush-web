@@ -13,21 +13,11 @@
       <label class="cs-model" title="大模型(L),对后续 run 生效">
         <span class="cs-name">L</span>
         <span class="cs-selectbox">
-          <button type="button" class="cs-btn" aria-haspopup="listbox" aria-expanded="false"{{if not .ProvidersOK}} disabled{{end}}><span class="cs-btn-label">{{if .LargeName}}{{.LargeName}}{{else}}选择模型{{end}}</span><svg class="cs-caret" viewBox="0 0 8 5" aria-hidden="true"><path d="M1 1l3 3 3-3" stroke="currentColor" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+          <button type="button" class="cs-btn" aria-haspopup="listbox" aria-expanded="false"{{if .LargeName}} title="{{.LargeName}}"{{end}}{{if not .ProvidersOK}} disabled{{end}}><span class="cs-btn-label">{{if .LargeShort}}<span class="l-full">{{.LargeName}}</span><span class="l-short">{{.LargeShort}}</span>{{else}}{{if .LargeName}}{{.LargeName}}{{else}}选择模型{{end}}{{end}}</span><svg class="cs-caret" viewBox="0 0 8 5" aria-hidden="true"><path d="M1 1l3 3 3-3" stroke="currentColor" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg></button>
           <select id="large-model-select" class="cs-select" data-kind="large" data-ws="{{.WorkspaceID}}"{{if not .ProvidersOK}} disabled{{end}} aria-hidden="true" tabindex="-1">
             {{range .LargeGroups}}<optgroup label="{{.ProviderName}}">{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}} data-model="{{.Model}}">{{.Label}}</option>{{end}}</optgroup>{{end}}
           </select>
           <span class="cs-pop" role="listbox" hidden>{{range .LargeGroups}}<span class="cs-pop-group">{{.ProviderName}}</span>{{range .Options}}<button type="button" class="cs-opt{{if .Selected}} is-sel{{end}}" role="option" aria-selected="{{if .Selected}}true{{else}}false{{end}}" data-value="{{.Value}}"><span class="cs-opt-name">{{.Model}}</span><span class="cs-opt-check">{{if .Selected}}✓{{end}}</span></button>{{end}}{{end}}</span>
-        </span>
-      </label>
-      <label class="cs-model" title="小模型(S,task),对后续 run 生效">
-        <span class="cs-name">S</span>
-        <span class="cs-selectbox">
-          <button type="button" class="cs-btn" aria-haspopup="listbox" aria-expanded="false"{{if not .ProvidersOK}} disabled{{end}}><span class="cs-btn-label">{{if .SmallName}}{{.SmallName}}{{else}}选择模型{{end}}</span><svg class="cs-caret" viewBox="0 0 8 5" aria-hidden="true"><path d="M1 1l3 3 3-3" stroke="currentColor" fill="none" stroke-width="1.5" stroke-linecap="round"/></svg></button>
-          <select id="small-model-select" class="cs-select" data-kind="small" data-ws="{{.WorkspaceID}}"{{if not .ProvidersOK}} disabled{{end}} aria-hidden="true" tabindex="-1">
-            {{range .SmallGroups}}<optgroup label="{{.ProviderName}}">{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}} data-model="{{.Model}}">{{.Label}}</option>{{end}}</optgroup>{{end}}
-          </select>
-          <span class="cs-pop" role="listbox" hidden>{{range .SmallGroups}}<span class="cs-pop-group">{{.ProviderName}}</span>{{range .Options}}<button type="button" class="cs-opt{{if .Selected}} is-sel{{end}}" role="option" aria-selected="{{if .Selected}}true{{else}}false{{end}}" data-value="{{.Value}}"><span class="cs-opt-name">{{.Model}}</span><span class="cs-opt-check">{{if .Selected}}✓{{end}}</span></button>{{end}}{{end}}</span>
         </span>
       </label>
     </div>
@@ -110,21 +100,8 @@
       if (frac > 0) arc(0, frac, used >= win - buf ? danger : accent);
     })();
 
-    // 小模型选择:localStorage(每 workspace 一条)兜底覆盖 server 默认值。
-    (function () {
-      var sel = document.getElementById("small-model-select");
-      if (!sel) return;
-      var saved = null;
-      try { saved = localStorage.getItem("crush-small-model-" + sel.dataset.ws); } catch (e) {}
-      if (saved) {
-        for (var i = 0; i < sel.options.length; i++) {
-          if (sel.options[i].value === saved) { sel.value = saved; break; }
-        }
-      }
-    })();
-
-    // 模型切换:onchange 直接 fetch POST,成功 toast + 小模型记 localStorage。
-    ["small-model-select", "large-model-select"].forEach(function (id) {
+    // 模型切换:onchange 直接 fetch POST,成功 toast。
+    ["large-model-select"].forEach(function (id) {
       var sel = document.getElementById(id);
       if (!sel) return;
       sel.addEventListener("focus", function () { sel.dataset.prev = sel.value; });
@@ -141,9 +118,6 @@
           body: body.toString()
         }).then(function (resp) {
           if (!resp.ok) return resp.text().then(function (t) { throw new Error(t || ("HTTP " + resp.status)); });
-          if (sel.dataset.kind === "small") {
-            try { localStorage.setItem("crush-small-model-" + sel.dataset.ws, sel.value); } catch (e) {}
-          }
           composerToast("已切换,下轮生效");
         }).catch(function (err) {
           composerToast("切换失败:" + (err && err.message ? err.message : "请重试"));
@@ -162,7 +136,21 @@
       if (!box) return;
       var opt = sel.options[sel.selectedIndex];
       var label = box.querySelector(".cs-btn-label");
-      if (label && opt) label.textContent = opt.getAttribute("data-model") || opt.textContent;
+      if (label && opt) {
+        var full = opt.getAttribute("data-model") || opt.textContent;
+        // 窄屏用短名(见 style.css 的 .l-short):切换模型后两段文本都要同步,
+        // 否则手机上还显示上一个模型的末段。
+        var slash = full.lastIndexOf("/");
+        var short = slash >= 0 && slash + 1 < full.length ? full.slice(slash + 1) : full;
+        var lf = label.querySelector(".l-full");
+        var ls = label.querySelector(".l-short");
+        if (lf && ls) {
+          lf.textContent = full;
+          ls.textContent = short;
+        } else {
+          label.textContent = full;
+        }
+      }
       var cur = sel.value;
       box.querySelectorAll(".cs-opt").forEach(function (o) {
         var on = o.getAttribute("data-value") === cur;

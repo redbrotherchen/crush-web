@@ -51,6 +51,12 @@ type composerData struct {
 	SmallGroups  []modelOptGroup
 	SmallCurrent string
 	SmallName    string
+
+	// LargeShort/SmallShort 是窄屏用的短名(见 shortModelName)。桌面端仍用
+	// 完整 LargeName;手机端 CSS 用 data-short 把长名换成短名,避免胶囊被
+	// 截断成两个一模一样的 "credit/tra…"。
+	LargeShort string
+	SmallShort string
 }
 
 // contextRing 是 context 用量圆环的数据:Used/Window 是累计 token 与
@@ -209,6 +215,8 @@ func loadComposerSettings(ctx context.Context, wsID, sid string, data *composerD
 	data.SmallGroups, data.SmallCurrent = buildModelGroups(providers, small)
 	data.LargeName = selectedModelName(data.LargeGroups)
 	data.SmallName = selectedModelName(data.SmallGroups)
+	data.LargeShort = shortModelName(data.LargeName)
+	data.SmallShort = shortModelName(data.SmallName)
 
 	// context 圆环:累计 prompt+completion tokens ÷ context_window。
 	// buffer 段 = cw>200000 ? 20000 : 0.2*cw(crush compact 阈值口径)。
@@ -283,6 +291,16 @@ func selectedModelName(groups []modelOptGroup) string {
 		}
 	}
 	return ""
+}
+
+// shortModelName 把 `credit/trae/deepseek-v4.1-flash` 这类带路由前缀的模型
+// 名压成末段 `deepseek-v4.1-flash`:手机端胶囊只有 ~110px,完整名会被截成
+// 两个一模一样的 "credit/tra…",看不出选的是哪个模型。桌面端不调用它。
+func shortModelName(name string) string {
+	if i := strings.LastIndex(name, "/"); i >= 0 && i+1 < len(name) {
+		return name[i+1:]
+	}
+	return name
 }
 
 // renderComposer 渲染 composer 片段;模板错误由 renderFragment 内部处理

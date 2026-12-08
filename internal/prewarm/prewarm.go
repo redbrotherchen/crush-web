@@ -68,7 +68,7 @@ func keepAlive(ctx context.Context, crushURL, path string) {
 		wsID := createWorkspace(ctx, crushURL, path)
 		if wsID != "" {
 			log.Printf("prewarm: activated %s", path)
-			attachUntilClosed(ctx, crushURL, wsID)
+			attachUntilClosed(ctx, crushURL, wsID, path)
 		}
 		select {
 		case <-ctx.Done():
@@ -120,8 +120,8 @@ var ingestFrame = notify.Ingest
 
 // attachUntilClosed 阻塞读一条 events SSE 流直到断开或 ctx 取消。
 // 这条流的存在本身就把 workspace 保持在 server 里(claim 制);流内的
-// 事件帧转发给 ingestFrame(见 readFrames)。
-func attachUntilClosed(ctx context.Context, crushURL, wsID string) {
+// 事件帧转发给 ingestFrame,审批语义额外交给 watchPermission。
+func attachUntilClosed(ctx context.Context, crushURL, wsID, wsPath string) {
 	u := strings.TrimRight(crushURL, "/") + "/v1/workspaces/" +
 		url.PathEscape(wsID) + "/events?client_id=" + ClientID
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
@@ -139,13 +139,13 @@ func attachUntilClosed(ctx context.Context, crushURL, wsID string) {
 	if resp.StatusCode != http.StatusOK {
 		return
 	}
-	readFrames(resp.Body, wsID)
+	readFrames(resp.Body, crushURL, wsID, wsPath)
 }
 
 // readFrames 逐行读 SSE 流,每凑齐一个 data 帧(空行结尾)就调
-// ingestFrame;解析约定与 internal/events 一致(只认 data: 行,忽略
-// event:/注释行等其他行)。
-func readFrames(r io.Reader, wsID string) {
+// ingestFrame 与 watchPermission;解析约定与 internal/events 一致
+// (只认 data: 行,忽略 event:/注释行等其他行)。
+func readFrames(r io.Reader, crushURL, wsID, wsPath string) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
 	var data []string
@@ -153,7 +153,9 @@ func readFrames(r io.Reader, wsID string) {
 		line := strings.TrimRight(sc.Text(), "\r")
 		if line == "" {
 			if len(data) > 0 {
-				ingestFrame(wsID, []byte(strings.Join(data, "\n")))
+				frame := []byte(strings.Join(data, "\n"))
+				ingestFrame(wsID, frame)
+				watchPermission(crushURL, wsID, wsPath, frame)
 				data = data[:0]
 			}
 			continue

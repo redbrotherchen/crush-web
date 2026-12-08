@@ -17,3 +17,7 @@ docs/wiki/99-appendix-legacy-status.md
 # 编辑器与系统
 .DS_Store
 Thumbs.db
+
+# 手工备份副本
+*.bak-*
+*.bak

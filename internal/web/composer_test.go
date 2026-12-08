@@ -235,8 +235,8 @@ func TestComposerMessageUnreachable(t *testing.T) {
 }
 
 // TestComposerSettingsRow:composer 片段含设置行——权限按钮(询问态)、
-// context 圆环数据属性、两个模型选择器(optgroup 分组 + 当前值选中)、
-// 30s 轮询触发。
+// context 圆环数据属性、模型选择器(optgroup 分组 + 当前值选中)、
+// 30s 轮询触发。S(小模型)卡片已按需求移除,只保留 L 一张。
 func TestComposerSettingsRow(t *testing.T) {
 	setCrush(t, composerSettingsStub{}.handler())
 
@@ -258,7 +258,6 @@ func TestComposerSettingsRow(t *testing.T) {
 		`data-buffer="40000"`,
 		`title="已用 30 / 上限 200000 · compact 阈值 40000 · 累计口径"`,
 		`id="large-model-select"`,
-		`id="small-model-select"`,
 		`<optgroup label="Moonshot">`,
 		`<optgroup label="Anthropic">`,
 		`value="anthropic|opus"`,
@@ -267,8 +266,7 @@ func TestComposerSettingsRow(t *testing.T) {
 		"cs-selectbox",
 		`aria-haspopup="listbox"`,
 		`role="listbox"`,
-		`<span class="cs-btn-label">Kimi K2</span>`,
-		`<span class="cs-btn-label">Kimi K3</span>`,
+		`<span class="cs-btn-label"><span class="l-full">Kimi K2</span><span class="l-short">Kimi K2</span></span>`,
 		`data-model="Kimi K2"`,
 		`<span class="cs-pop-group">Moonshot</span>`,
 	} {
@@ -279,11 +277,11 @@ func TestComposerSettingsRow(t *testing.T) {
 	if strings.Contains(body, `value="moonshot|opus"`) {
 		t.Fatalf("option with provider from another group should not exist")
 	}
+	if strings.Contains(body, `id="small-model-select"`) {
+		t.Fatalf("small model card should be removed")
+	}
 	if n := strings.Count(body, `value="moonshot|kimi-k2" selected`); n != 1 {
 		t.Fatalf("large current selected count = %d, want 1", n)
-	}
-	if n := strings.Count(body, `value="moonshot|k3" selected`); n != 1 {
-		t.Fatalf("small default selected count = %d, want 1", n)
 	}
 	if strings.Contains(body, `data-ws="ws1" disabled`) {
 		t.Fatalf("selects should not be disabled when providers loaded")
@@ -325,8 +323,8 @@ func TestComposerProvidersFailDegrade(t *testing.T) {
 		`id="large-model-select" class="cs-select" data-kind="large" data-ws="ws1" disabled`,
 		`<optgroup label="当前">`,
 		`value="moonshot|kimi-k2" selected`,
-		`aria-expanded="false" disabled`, // 自定义按钮同步禁用
-		`<span class="cs-btn-label">kimi-k2</span>`, // 降级组模型名回落 ID
+		`aria-expanded="false" title="kimi-k2" disabled`, // 自定义按钮同步禁用,title 保留全名
+		`<span class="cs-btn-label"><span class="l-full">kimi-k2</span><span class="l-short">kimi-k2</span></span>`, // 降级组模型名回落 ID
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("body missing %q", want)
@@ -363,5 +361,21 @@ func TestComposerSettingsUnreachable(t *testing.T) {
 	}
 	if !strings.Contains(body, `hx-post="/workspaces/ws1/sessions/s1/message"`) {
 		t.Fatalf("message form missing")
+	}
+}
+
+// 窄屏短名:带路由前缀的模型 ID 只保留末段(手机端胶囊 ~110px,
+// 完整名会被截成两个一模一样的 "credit/tra…")。
+func TestShortModelName(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"credit/trae/deepseek-v4.1-flash", "deepseek-v4.1-flash"},
+		{"Kimi K2", "Kimi K2"},
+		{"kimi-k2", "kimi-k2"},
+		{"", ""},
+		{"trailing/", "trailing/"},
+	} {
+		if got := shortModelName(tc.in); got != tc.want {
+			t.Errorf("shortModelName(%q) = %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }
